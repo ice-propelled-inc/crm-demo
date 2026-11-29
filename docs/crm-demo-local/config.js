@@ -39,7 +39,7 @@ window.DEMO_CONFIG = {
   vapiPublicKey: "c601f582-4e6a-41b5-ad8c-4d7375060ced",       // Vapi public key (safe for the browser) for the AI part of the fake call
   vapiAssistantId: "9a13fdac-9734-4dc3-bc65-daa5d2389ba9",     // dental; id printed by scripts/deploy_vapi_assistant.py
   // Assistant per business set (python scripts/deploy_vapi_assistant.py --business <id> prints the id).
-  vapiAssistants: { sushi: "", plumber: "", locksmith: "" },
+  vapiAssistants: { sushi: "", plumber: "", locksmith: "", autorepair: "" },
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
   defaultMode: "replay"    // "replay" or "live"
 };

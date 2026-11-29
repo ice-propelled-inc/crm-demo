@@ -139,7 +139,18 @@ const serviceById = id => App.config.services.find(s => s.id === id);
 const doctorsFor = speciality => App.schedule.doctors.filter(d => d.speciality === speciality);
 const columnName = id => App.schedule.columns?.find(c => c.idOptCol === id)?.name || `Column ${id}`;
 
+// Rotating shifts ("2/2"): shift_cycle { start: "YYYY-MM-DD" (first working day), on: 2, off: 2 }.
+function onShift(doc, date) {
+  const c = doc.shift_cycle;
+  if (!c) return true;
+  const [y, mo, da] = c.start.split('-').map(Number);
+  const n = Math.round((startOfDay(date) - new Date(y, mo - 1, da)) / 86400000);
+  const len = c.on + c.off;
+  return ((n % len) + len) % len < c.on;
+}
+
 function workRange(doc, date) {
+  if (!onShift(doc, date)) return null;
   const r = doc.working_hours?.[DAYS[date.getDay()]];
   return r ? [toMin(r[0]), toMin(r[1])] : null;
 }

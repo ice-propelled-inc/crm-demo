@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "uc1",
+      "label": "UC1 · AI books an oil change",
+      "phone": "+1 416 555 0193",
+      "steps": [
+        { "ring": "ai" },
+        { "state": "greeting/greet" },
+        { "ai": "{script:greet}" },
+        { "caller": "Hi, I'd like to book an oil change." },
+        { "state": "vehicle/ask_vehicle" },
+        { "ai": "{script:ask_vehicle}" },
+        { "caller": "It's a 2019 Honda Civic, about 68,000 kilometres." },
+        {
+          "state": "problem/match_service",
+          "fields": { "vehicle": "2019 Honda Civic", "mileage": "68,000 km", "problem": "Regular oil change", "service": "oil_change" }
+        },
+        { "ai": "An oil and filter change is 79 to 139 dollars, depending on the oil. The mechanic confirms the price before starting. Would you like to wait at the shop, or drop the car off?" },
+        { "caller": "I'll wait." },
+        { "state": "customer_details/ask_name", "fields": {"wait_or_drop": "wait"} },
+        { "ai": "{script:ask_name}" },
+        { "caller": "Olivia Brown." },
+        { "state": "customer_details/confirm_phone", "fields": {"name": "Olivia Brown"} },
+        { "ai": "Thank you, Olivia. Is {phone} the best number? We'll call or text when the car is ready." },
+        { "caller": "Yes." },
+        { "state": "slot_selection/ask_day", "fields": {"phone": "{phone}"} },
+        { "ai": "{script:ask_day}" },
+        { "caller": "The earliest, please." },
+        { "slot": {"name": "s", "service": "oil_change", "from_day": 1} },
+        { "state": "slot_selection/propose_time" },
+        { "ai": "The earliest time is {s}, with {s.resource}. Does that work?" },
+        { "caller": "Perfect." },
+        { "state": "confirmation/confirm", "fields": {"datetime": "{s.iso}", "mechanic": "{s.resource_id}"} },
+        { "book": "s" },
+        { "ai": "Done. Oil change for your 2019 Civic on {s}, and you'll wait at the shop. It's about 45 minutes." },
+        { "state": "closing/close" },
+        { "ai": "{script:close}" },
+        { "caller": "No, thanks!" },
+        { "end": "booked" }
+      ]
+    },
+    {
+      "id": "uc2",
+      "label": "UC2 · Administrator books brakes",
+      "phone": "+1 647 555 0127",
+      "steps": [
+        { "ring": "admin" },
+        { "state": "greeting/greet" },
+        { "admin": "Northline Auto Service, how can I help?" },
+        { "caller": "Hi, my brakes are squealing when I stop. Can you have a look?" },
+        { "state": "problem/ask_problem", "fields": {"problem": "Brakes squeal when stopping"} },
+        { "admin": "Do they still stop the car normally, no grinding or pulling?" },
+        { "caller": "Yes, they work fine, just the noise." },
+        { "admin": "Okay, sounds like the pads. What car is it?" },
+        { "caller": "2016 Toyota RAV4, around 120,000 km." },
+        { "state": "problem/match_service", "fields": {"vehicle": "2016 Toyota RAV4", "mileage": "120,000 km", "service": "brake_pads"} },
+        { "admin": "Pads are 199 to 349 per axle; if the rotors are worn too, it's 399 to 649. The mechanic checks and calls you before doing anything. It takes about an hour and a half, so it's better to drop it off. Your name?" },
+        { "caller": "James Miller. I'll drop it off." },
+        { "state": "customer_details/confirm_phone", "fields": {"name": "James Miller", "wait_or_drop": "drop_off", "phone": "{phone}"} },
+        { "slot": {"name": "s", "service": "brake_pads", "from_day": 2} },
+        { "admin": "I can take it on {s} with {s.resource}. Does that work?" },
+        { "caller": "Yes." },
+        { "state": "confirmation/confirm", "fields": {"datetime": "{s.iso}", "mechanic": "{s.resource_id}"} },
+        { "book": "s" },
+        { "admin": "Booked for {s}. See you then." },
+        { "state": "closing/close" },
+        { "caller": "Thanks." },
+        { "end": "booked" }
+      ]
+    },
+    {
+      "id": "uc3",
+      "label": "UC3 · Unsafe car: brakes fail",
+      "phone": "+1 416 555 0164",
+      "steps": [
+        { "ring": "ai" },
+        { "state": "greeting/greet" },
+        { "ai": "{script:greet}" },
+        { "caller": "My brake pedal goes almost to the floor and the car barely stops!" },
+        {
+          "state": "handoff/ask_name",
+          "fields": { "service": "brake_pads_rotors", "problem": "Brake pedal goes to the floor, car barely stops" },
+          "handoff_reason": "unsafe_vehicle"
+        },
+        { "ai": "Please don't drive the car, it's not safe. We can arrange a tow with City Tow. I'll connect you with our administrator. What's your name, and what car is it?" },
+        { "caller": "Kevin Nguyen, a 2014 Ford Escape." },
+        { "state": "handoff/confirm_phone", "fields": {"name": "Kevin Nguyen", "vehicle": "2014 Ford Escape"} },
+        { "ai": "Thank you, Kevin. Is {phone} the best number to reach you?" },
+        { "caller": "Yes." },
+        { "state": "handoff/confirm_phone", "fields": {"phone": "{phone}"} },
+        { "ai": "{say_before_transfer}" },
+        { "transfer": "answer", "label": "Transfer from AI assistant · unsafe vehicle" },
+        { "slot": {"name": "e", "service": "brake_pads_rotors", "from_day": 0} },
+        { "admin": "Kevin, I'll send City Tow to you now. The car will be in the first free bay: {e}, with {e.resource}." },
+        { "caller": "Thank you." },
+        { "state": "confirmation/confirm", "fields": {"datetime": "{e.iso}", "mechanic": "{e.resource_id}", "wait_or_drop": "drop_off"} },
+        { "book": "e" },
+        { "admin": "The tow is on the way. I'll call you after the inspection." },
+        { "state": "closing/close" },
+        { "end": "handoff" }
+      ]
+    },
+    {
+      "id": "uc3noanswer",
+      "label": "UC3 · Administrator not available",
+      "phone": "+1 416 555 0164",
+      "steps": [
+        { "ring": "ai" },
+        { "state": "greeting/greet" },
+        { "ai": "{script:greet}" },
+        { "caller": "There's smoke coming from under my hood!" },
+        {
+          "state": "handoff/ask_name",
+          "fields": { "service": "diagnostics", "problem": "Smoke from under the hood" },
+          "handoff_reason": "unsafe_vehicle"
+        },
+        { "ai": "Please stop the car somewhere safe, turn the engine off and step away from it. Don't drive it. I'll get our administrator. What's your name, and what car is it?" },
+        { "caller": "Sophie Martin, 2017 Mazda 3." },
+        { "state": "handoff/confirm_phone", "fields": {"name": "Sophie Martin", "vehicle": "2017 Mazda 3"} },
+        { "ai": "Is {phone} the best number to reach you?" },
+        { "caller": "Yes." },
+        { "state": "handoff/confirm_phone", "fields": {"phone": "{phone}"} },
+        { "ai": "{say_before_transfer}" },
+        { "transfer": "no_answer", "label": "Transfer from AI assistant · unsafe vehicle" },
+        { "caller": "Okay, I'll wait for the call." },
+        { "end": "callback" }
+      ]
+    }
+  ]
+}

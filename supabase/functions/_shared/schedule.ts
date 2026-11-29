@@ -54,11 +54,23 @@ export async function loadBookings(fromDate: string, toDate: string, business = 
   return data as Booking[];
 }
 
+// Working hours of a resource on a date. Rotating shifts ("2/2"):
+// shift_cycle { start: "YYYY-MM-DD" (first working day), on: 2, off: 2 }; off days have no hours.
+export function workHours(doc: any, date: string): [string, string] | null {
+  const c = doc.shift_cycle;
+  if (c) {
+    const n = Math.round((utc(date).getTime() - utc(c.start).getTime()) / 86_400_000);
+    const len = c.on + c.off;
+    if (((n % len) + len) % len >= c.on) return null;
+  }
+  return doc.working_hours[dayKey(date)] || null;
+}
+
 // buf: travel_buffer_min of field services, kept free before and after every job and busy block.
 export function isFree(
   doc: any, date: string, from: number, dur: number, bookings: Booking[], now: Now, ignoreId?: string, buf = 0,
 ): boolean {
-  const w = doc.working_hours[dayKey(date)];
+  const w = workHours(doc, date);
   if (!w || from < toMin(w[0]) || from + dur > toMin(w[1])) return false;
   if (date < now.date || (date === now.date && from <= now.minutes)) return false;
   const k = dayKey(date);
@@ -70,7 +82,7 @@ export function isFree(
 }
 
 export function freeSlots(schedule: any, doc: any, date: string, dur: number, bookings: Booking[], now: Now): number[] {
-  const w = doc.working_hours[dayKey(date)];
+  const w = workHours(doc, date);
   if (!w) return [];
   const out: number[] = [];
   for (let m = toMin(w[0]); m + dur <= toMin(w[1]); m += schedule.slot_step_min) {

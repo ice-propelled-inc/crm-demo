@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "timezone": "America/Toronto",
+  "slot_step_min": 30,
+  "booking_horizon_days": 14,
+  "business_hours": {
+    "mon": ["08:00", "20:00"],
+    "tue": ["08:00", "20:00"],
+    "wed": ["08:00", "20:00"],
+    "thu": ["08:00", "20:00"],
+    "fri": ["08:00", "20:00"],
+    "sat": ["08:00", "20:00"],
+    "sun": ["08:00", "20:00"]
+  },
+  "shift_note": "2/2 schedule: crew A (Dan, Ali) works 2 days, then crew B (Grace, Marco) works 2 days. Each mechanic has one bay.",
+  "columns": [{"idOptCol": 1, "name": "Bay 1"}, {"idOptCol": 2, "name": "Bay 2"}],
+  "resources": [
+    {
+      "id": "mech_dan",
+      "name": "Dan Kowalski",
+      "speciality": "auto",
+      "speciality_label": "Lead mechanic (310S)",
+      "idOptCols": [1],
+      "shift_cycle": { "start": "2026-11-30", "on": 2, "off": 2 },
+      "working_hours": {
+        "mon": ["08:00", "20:00"],
+        "tue": ["08:00", "20:00"],
+        "wed": ["08:00", "20:00"],
+        "thu": ["08:00", "20:00"],
+        "fri": ["08:00", "20:00"],
+        "sat": ["08:00", "20:00"],
+        "sun": ["08:00", "20:00"]
+      },
+      "busy": [
+        { "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], "from": "13:00", "to": "13:30", "label": "Lunch" },
+        { "days": ["mon", "thu", "sat"], "from": "08:00", "to": "10:00", "label": "Booked job" },
+        { "days": ["tue", "fri"], "from": "15:00", "to": "17:00", "label": "Booked job" }
+      ]
+    },
+    {
+      "id": "mech_ali",
+      "name": "Ali Rahman",
+      "speciality": "auto",
+      "speciality_label": "Mechanic (310S), brakes and suspension",
+      "idOptCols": [2],
+      "shift_cycle": { "start": "2026-11-30", "on": 2, "off": 2 },
+      "working_hours": {
+        "mon": ["08:00", "20:00"],
+        "tue": ["08:00", "20:00"],
+        "wed": ["08:00", "20:00"],
+        "thu": ["08:00", "20:00"],
+        "fri": ["08:00", "20:00"],
+        "sat": ["08:00", "20:00"],
+        "sun": ["08:00", "20:00"]
+      },
+      "busy": [
+        { "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], "from": "13:00", "to": "13:30", "label": "Lunch" },
+        { "days": ["mon", "wed", "sun"], "from": "10:00", "to": "12:00", "label": "Booked job" }
+      ]
+    },
+    {
+      "id": "mech_grace",
+      "name": "Grace Okafor",
+      "speciality": "auto",
+      "speciality_label": "Lead mechanic (310S), diagnostics",
+      "idOptCols": [1],
+      "shift_cycle": { "start": "2026-12-02", "on": 2, "off": 2 },
+      "working_hours": {
+        "mon": ["08:00", "20:00"],
+        "tue": ["08:00", "20:00"],
+        "wed": ["08:00", "20:00"],
+        "thu": ["08:00", "20:00"],
+        "fri": ["08:00", "20:00"],
+        "sat": ["08:00", "20:00"],
+        "sun": ["08:00", "20:00"]
+      },
+      "busy": [
+        { "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], "from": "13:00", "to": "13:30", "label": "Lunch" },
+        { "days": ["wed", "sat"], "from": "08:00", "to": "09:30", "label": "Booked job" },
+        { "days": ["sun", "tue"], "from": "14:00", "to": "16:00", "label": "Booked job" }
+      ]
+    },
+    {
+      "id": "mech_marco",
+      "name": "Marco Rossi",
+      "speciality": "auto",
+      "speciality_label": "Mechanic (310S), A/C and electrical",
+      "idOptCols": [2],
+      "shift_cycle": { "start": "2026-12-02", "on": 2, "off": 2 },
+      "working_hours": {
+        "mon": ["08:00", "20:00"],
+        "tue": ["08:00", "20:00"],
+        "wed": ["08:00", "20:00"],
+        "thu": ["08:00", "20:00"],
+        "fri": ["08:00", "20:00"],
+        "sat": ["08:00", "20:00"],
+        "sun": ["08:00", "20:00"]
+      },
+      "busy": [
+        { "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], "from": "13:00", "to": "13:30", "label": "Lunch" },
+        { "days": ["thu", "fri"], "from": "09:00", "to": "11:00", "label": "Booked job" }
+      ]
+    }
+  ]
+}
