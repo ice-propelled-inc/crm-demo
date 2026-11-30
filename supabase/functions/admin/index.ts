@@ -6,6 +6,7 @@
 //   task        { id, status }                  change a task status
 //   chat-join   { call_id }                     the administrator takes over a chat
 //   takeover    { call_id }                     the administrator takes a call or chat over from the AI
+//   chat-end    { call_id }                     the administrator ends a chat
 //   chat-reply  { call_id, text }               the administrator writes in a chat; the observer updates the live page
 //   reminders   { business? }                   send due reminders (call it from pg_cron every 15 minutes)
 import { CORS, db, dropConfigCache, env, json, loadConfig, normBiz, pinError, seedConfig, systemMessage } from "../_shared/common.ts";
@@ -133,6 +134,20 @@ Deno.serve(async (req) => {
 
       case "takeover":
         return json(await takeOver(body.call_id));
+
+      case "chat-end": {
+        // The administrator ends a chat they took over; the visitor's page sees the ended call over Realtime.
+        const { data: call } = await db.from("calls").select("channel,status,outcome").eq("id", body.call_id).single();
+        if (call?.channel !== "chat") return json({ error: "Not a chat" }, 400);
+        if (call.status !== "ended") {
+          const { data: appt } = await db.from("appointments").select("id").eq("call_id", body.call_id).eq("status", "filled").limit(1);
+          await db.from("calls").update({
+            status: "ended", ended_at: new Date().toISOString(), outcome: call.outcome ?? (appt?.length ? "booked" : null),
+          }).eq("id", body.call_id);
+          await systemMessage(body.call_id, "The administrator ended the chat");
+        }
+        return json({ ok: true });
+      }
 
       case "chat-reply": {
         if (!body.call_id || !body.text) return json({ error: "call_id and text are required" }, 400);

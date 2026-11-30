@@ -438,10 +438,16 @@ function viewLive() {
 
   // Web chat in Live mode: the administrator joins and writes here.
   let chatBox = '';
-  if (isChat(call) && call.status !== 'ended') {
-    if (App.mode !== 'live') chatBox = '<div class="muted small" style="margin-top:.6rem">Replies from this page work in Live mode.</div>';
+  if (isChat(call)) {
+    const ended = call.status === 'ended';
+    if (ended) chatBox = '';
+    else if (App.mode !== 'live') chatBox = '<div class="muted small" style="margin-top:.6rem">Replies from this page work in Live mode.</div>';
     else if (call.mode === 'admin') chatBox = `<form class="composer" data-form="chat"><input id="composer" placeholder="Write to the visitor…" autocomplete="off"><button class="btn primary" aria-label="Send">${icon('send')}</button></form>`;
     else chatBox = '<div class="muted small" style="margin-top:.6rem">Press Take over to reply. The AI stops replying; it keeps intake and suggestions.</div>';
+    // End conversation: always shown for a chat, enabled once the administrator has taken it over.
+    const canEnd = !ended && call.mode === 'admin';
+    chatBox += `<div class="toolbar" style="margin-top:.6rem"><button class="btn danger sm" data-act="endChat" ${canEnd ? '' : 'disabled'}
+      title="${ended ? 'The conversation has ended' : canEnd ? 'End the chat for you and the visitor' : 'Available after you take over'}">End conversation</button></div>`;
   }
 
   // Handoff: the AI asked for it (trigger), or is ringing the administrator now.
@@ -1027,6 +1033,22 @@ async function takeOver(callId) {
   }
 }
 
+// End conversation button of a chat the administrator took over.
+async function endChat(callId) {
+  const call = App.calls.get(callId);
+  if (!call || call.status === 'ended' || call.mode !== 'admin') return;
+  if (App.mode !== 'live') {
+    Store.upsertCall({ id: callId, status: 'ended', ended_at: new Date().toISOString() });
+    Store.addMessage({ call_id: callId, speaker: 'system', text: 'The administrator ended the chat' });
+    return;
+  }
+  try {
+    await Live.fn('admin', { action: 'chat-end', call_id: callId });
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
 function bindEvents() {
   window.addEventListener('hashchange', () => {
     App.view = location.hash.replace(/^#\/?/, '') || 'live';
@@ -1052,6 +1074,7 @@ function bindEvents() {
     if (act === 'toggleConv') { App.openConv = App.openConv === b.dataset.id ? null : b.dataset.id; render(); }
     if (act === 'openConv') { App.openConv = b.dataset.id; go('conversations'); }
     if (act === 'takeover') takeOver(App.activeCallId);
+    if (act === 'endChat') endChat(App.activeCallId);
     if (typeof DataEditor !== 'undefined') DataEditor.onClick(b, e);
   });
   view.addEventListener('change', e => {
