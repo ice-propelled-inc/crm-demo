@@ -354,7 +354,7 @@ function renderIncoming() {
     <span class="ring-dot"></span>
     <span class="title">${esc(inc.label)}</span>
     <span>${esc(inc.phone || '')}</span>
-    ${left !== null ? `<span class="small">${esc(inc.timeoutText || 'AI assistant answers')} in ${left} s</span>` : ''}
+    ${left !== null ? `<span class="small countdown">${esc(inc.timeoutText || 'AI assistant answers')} in ${left} s</span>` : ''}
     <span class="grow"></span>
     ${inc.canAnswer ? `<button class="btn primary" data-act="answer">${icon('phone')}Answer</button><button class="btn danger" data-act="decline">Decline</button>` : ''}`;
 }
@@ -467,7 +467,7 @@ function viewLive() {
           <span class="who">${esc(call.phone || st.fields.name || 'Chat visitor')}</span>
           <span class="badge">${isChat(call) ? 'Web chat' : 'Phone call'}</span>
           <span class="badge ${modeCls}">${esc(modeText)}</span>
-          <span class="timer">${fmtDuration(end - new Date(call.started_at))}</span>
+          <span class="timer"${call.status === 'ended' ? '' : ` data-start="${esc(call.started_at)}"`}>${fmtDuration(end - new Date(call.started_at))}</span>
           ${appt ? `<span class="badge ${STATUS_CLASS[appt.status] || ''}">${esc(L('booking'))}: ${esc(statusLabel(appt.status))}</span>` : ''}
           <span class="grow" style="flex:1"></span>
           <span class="badge violet">${esc(MODE_NAMES[App.settings.operation_mode])} · ${esc(AVAIL_NAMES[App.settings.admin_availability])}</span>
@@ -1080,10 +1080,15 @@ function bindEvents() {
     input.value = '';
     Live.fn('admin', { action: 'chat-reply', call_id: App.activeCallId, text }).catch(err => toast(err.message));
   });
-  // Refresh timers and ring countdowns once a second.
+  // Refresh the call timer and the ring countdown once a second. Only their text changes:
+  // re-rendering the whole view every second made the page blink.
   setInterval(() => {
-    const call = App.calls.get(App.activeCallId);
-    if (App.incoming || (App.view === 'live' && call && call.status !== 'ended')) render();
+    document.querySelectorAll('.timer[data-start]').forEach(el => {
+      el.textContent = fmtDuration(Date.now() - new Date(el.dataset.start));
+    });
+    const inc = App.incoming;
+    const cd = $('#incoming .countdown');
+    if (inc?.ringUntil && cd) cd.textContent = `${inc.timeoutText || 'AI assistant answers'} in ${Math.max(0, Math.ceil((inc.ringUntil - Date.now()) / 1000))} s`;
   }, 1000);
 }
 
