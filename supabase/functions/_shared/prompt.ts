@@ -32,6 +32,8 @@ export function agentPrompt(config: any, schedule: any, channel: "phone" | "chat
     "- Always get slots from get_free_slots and book only slots it returned. Dates are YYYY-MM-DD, times HH:MM, local time.",
     "- If a tool returns an error, follow what the error says.",
     "- Report every answer as soon as the caller gives it: call update_call_state with that field (field ids below), even when the caller answers out of order. Do not keep a field for book_slot only.",
+    "- Names: never guess or invent a name. If you did not hear it clearly or it is unusual, ask the caller to spell it letter by letter, then read it back. Store it exactly as spelled.",
+    "- Corrections: when the caller corrects any detail, even after booking, call update_call_state with the corrected field at once and confirm it; a booked appointment is updated too (for a new time or service use reschedule).",
     "",
     "## Handoff",
     "Hand over when:",

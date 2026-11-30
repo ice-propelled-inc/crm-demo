@@ -46,7 +46,7 @@ function toAppointment(config: any, schedule: any, f: Record<string, any>) {
   return row;
 }
 
-// Keep a Draft appointment in sync with the collected fields while the call goes on.
+// Keep the appointment of the call in sync with the collected fields: a Draft fully, a booked one only its details.
 async function syncDraft(callId: string, fields: Record<string, any>) {
   const business = await callBusiness(callId);
   const { config, schedule } = await loadConfig(business);
@@ -59,9 +59,15 @@ async function syncDraft(callId: string, fields: Record<string, any>) {
     if (error) throw new Error(error.message);
     return data;
   }
-  if (appt.status !== "draft") return appt;
-  if (row.details) row.details = { ...(appt.details || {}), ...row.details };
-  const { data, error } = await db.from("appointments").update(row).eq("id", appt.id).select().single();
+  if (appt.status !== "draft" && appt.status !== "filled") return appt;
+  // After booking the caller may still correct details (name, phone, vehicle...): update those, never the slot
+  // (service and resource change only through reschedule).
+  const patch: Record<string, any> = appt.status === "filled"
+    ? Object.fromEntries(Object.entries(row).filter(([k]) => k !== "service_id" && k !== "doctor_id"))
+    : row;
+  if (patch.details) patch.details = { ...(appt.details || {}), ...patch.details };
+  if (!Object.keys(patch).length) return appt;
+  const { data, error } = await db.from("appointments").update(patch).eq("id", appt.id).select().single();
   if (error) throw new Error(error.message);
   return data;
 }
