@@ -50,6 +50,7 @@ function setMode(mode) {
   $('#chatStatus').textContent = STATUS[mode] || '';
   $('#endBtn').disabled = mode === 'ended';
   $('#text').disabled = mode === 'ended';
+  $('#sendBtn').disabled = mode === 'ended';
   clearTimeout(S.timer);
   // Nobody replied in time: the function lets the AI take over, or turns a failed handoff into a callback task.
   if (mode === 'ringing' || mode === 'transferring') {
@@ -104,6 +105,7 @@ async function init() {
   if (!CFG.supabaseUrl || !CFG.supabaseAnonKey) {
     $('#chatStatus').textContent = 'The chat needs Live mode: set supabaseUrl and supabaseAnonKey in config.js.';
     $('#text').disabled = true;
+    $('#sendBtn').disabled = true;
     return;
   }
   S.sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);

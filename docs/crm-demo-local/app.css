@@ -137,6 +137,12 @@ label.field > span { color: var(--muted); font-size: .8rem; font-weight: 650; }
 .replaybar .btn { min-height: 30px; font-size: .8rem; color: var(--violet); border-color: #d9d2ef; }
 .replaybar .btn.primary { background: var(--violet); border-color: var(--violet); color: #fff; }
 .replaybar .grow { flex: 1; }
+/* Controls not in use stay visible, disabled. */
+.replaybar.off { opacity: .55; }
+.side a.disabled { opacity: .45; pointer-events: none; }
+.textbtn:disabled { color: var(--muted); cursor: default; opacity: .6; }
+select:disabled, input:disabled { opacity: .6; cursor: default; }
+.composer.off { background: #f4f6f5; }
 .incoming {
   display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; padding: .7rem .9rem; margin-bottom: 14px;
   border-radius: 10px; background: var(--amber-bg); color: #5d3a0a; border: 1px solid #f2d9a6;

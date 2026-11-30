@@ -314,7 +314,11 @@ function fieldValue(id, v) {
 
 function renderNow() {
   document.querySelectorAll('#side a[data-view]').forEach(a => a.classList.toggle('active', a.dataset.view === App.view));
-  $('#replayBar').classList.toggle('hidden', App.mode !== 'replay');
+  // Controls stay visible and are disabled when not in use (here: Replay controls in Live mode).
+  const replayOff = App.mode !== 'replay';
+  $('#replayBar').classList.toggle('off', replayOff);
+  $('#replayBar').title = replayOff ? 'Switch to Replay to run a scenario' : '';
+  document.querySelectorAll('#replayBar button, #replayBar select').forEach(el => { el.disabled = replayOff; });
   document.querySelectorAll('#modeSwitch button').forEach(b => b.classList.toggle('active', b.dataset.mode === App.mode));
   $('#availSelect').value = App.settings.admin_availability;
   $('#availText').textContent = `${AVAIL_NAMES[App.settings.admin_availability]} · ${MODE_NAMES[App.settings.operation_mode]}`;
@@ -356,7 +360,8 @@ function renderIncoming() {
     <span>${esc(inc.phone || '')}</span>
     ${left !== null ? `<span class="small countdown">${esc(inc.timeoutText || 'AI assistant answers')} in ${left} s</span>` : ''}
     <span class="grow"></span>
-    ${inc.canAnswer ? `<button class="btn primary" data-act="answer">${icon('phone')}Answer</button><button class="btn danger" data-act="decline">Decline</button>` : ''}`;
+    <button class="btn primary" data-act="answer" ${inc.canAnswer ? '' : 'disabled'}>${icon('phone')}Answer</button>
+    <button class="btn danger" data-act="decline" ${inc.canAnswer ? '' : 'disabled'}>Decline</button>`;
 }
 
 function pageHead(title, sub, actions = '') {
@@ -440,10 +445,12 @@ function viewLive() {
   let chatBox = '';
   if (isChat(call)) {
     const ended = call.status === 'ended';
-    if (ended) chatBox = '';
-    else if (App.mode !== 'live') chatBox = '<div class="muted small" style="margin-top:.6rem">Replies from this page work in Live mode.</div>';
-    else if (call.mode === 'admin') chatBox = `<form class="composer" data-form="chat"><input id="composer" placeholder="Write to the visitor…" autocomplete="off"><button class="btn primary" aria-label="Send">${icon('send')}</button></form>`;
-    else chatBox = '<div class="muted small" style="margin-top:.6rem">Press Take over to reply. The AI stops replying; it keeps intake and suggestions.</div>';
+    // The reply box is always shown; it is enabled once the administrator leads the chat in Live mode.
+    const canWrite = !ended && App.mode === 'live' && call.mode === 'admin';
+    const hint = ended ? 'The conversation has ended' : App.mode !== 'live' ? 'Replies from this page work in Live mode'
+      : call.mode !== 'admin' ? 'Press Take over to reply (the AI stops replying)' : 'Write to the visitor…';
+    const dis = canWrite ? '' : 'disabled';
+    chatBox = `<form class="composer${canWrite ? '' : ' off'}" data-form="chat"><input id="composer" placeholder="${esc(hint)}" autocomplete="off" ${dis}><button class="btn primary" aria-label="Send" ${dis}>${icon('send')}</button></form>`;
     // End conversation: always shown for a chat, enabled once the administrator has taken it over.
     const canEnd = !ended && call.mode === 'admin';
     chatBox += `<div class="toolbar" style="margin-top:.6rem"><button class="btn danger sm" data-act="endChat" ${canEnd ? '' : 'disabled'}
@@ -460,12 +467,13 @@ function viewLive() {
       ${reason ? `<div>${esc(reasonLabel(reason))}</div>` : ''}</div></div>` : '';
   // Take over: while the AI leads (and, for a chat, while it waits for the administrator).
   const canTake = call.status !== 'ended' && (call.mode === 'ai' || (isChat(call) && (call.mode === 'ringing' || call.mode === 'transferring')));
-  const takeBtn = canTake ? `<button class="btn primary sm" data-act="takeover">${icon(isChat(call) ? 'chat' : 'phone')}Take over</button>` : '';
+  const takeBtn = `<button class="btn primary sm" data-act="takeover" ${canTake ? '' : 'disabled'}
+    title="${canTake ? 'Take the conversation over from the AI assistant' : call.status === 'ended' ? 'The conversation has ended' : 'The AI assistant is not leading this conversation'}">${icon(isChat(call) ? 'chat' : 'phone')}Take over</button>`;
 
   const others = [...App.calls.values()].filter(c => c.status !== 'ended' && c.id !== call.id);
-  return pageHead('Live conversation', sub, others.length ? `<label class="compact-label">Switch
-      <select data-act="switchCall"><option value="${esc(call.id)}">${esc(call.phone || 'Chat visitor')}</option>
-      ${others.map(c => `<option value="${esc(c.id)}">${esc(c.phone || 'Chat visitor')} · ${isChat(c) ? 'chat' : 'call'}</option>`).join('')}</select></label>` : '') + `
+  return pageHead('Live conversation', sub, `<label class="compact-label">Switch
+      <select data-act="switchCall" ${others.length ? '' : 'disabled title="No other active conversations"'}><option value="${esc(call.id)}">${esc(call.phone || 'Chat visitor')}</option>
+      ${others.map(c => `<option value="${esc(c.id)}">${esc(c.phone || 'Chat visitor')} · ${isChat(c) ? 'chat' : 'call'}</option>`).join('')}</select></label>`) + `
     <div class="live">
       <div class="panel" style="margin-bottom:12px">
         <div class="call-head">
@@ -566,7 +574,9 @@ function viewTasks() {
       <td>${appt ? `${esc(serviceById(appt.service_id)?.name || '')}<div class="muted">${esc(appt.start ? fmtDateTime(appt.start) : statusLabel(appt.status))}</div>` : '—'}</td>
       <td class="${late ? '' : ''}">${due ? `${late ? '<span class="badge red">Overdue</span> ' : ''}${esc(fmtStamp(t.due_at))}` : '—'}</td>
       <td><select data-act="taskStatus" data-id="${esc(t.id)}">${taskStatuses().map(s => `<option value="${esc(s.id)}" ${s.id === t.status ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select></td>
-      <td>${t.call_id && App.calls.has(t.call_id) ? `<button class="textbtn" data-act="openConv" data-id="${esc(t.call_id)}">Conversation</button>` : ''}</td>
+      <td>${t.call_id && App.calls.has(t.call_id)
+        ? `<button class="textbtn" data-act="openConv" data-id="${esc(t.call_id)}">Conversation</button>`
+        : '<button class="textbtn" disabled title="The conversation is not loaded on this page">Conversation</button>'}</td>
     </tr>`;
   }).join('');
   const coverage = App.config.appointment_fields.some(x => x.id === 'insurance_type');
@@ -1128,8 +1138,9 @@ async function loadBusiness() {
   App.seed = { config, schedule };
   Object.assign(App, { business: biz, replay });
 
-  $('#bizWrap').classList.toggle('hidden', list.length < 2);
   const sel = $('#bizSelect');
+  sel.disabled = list.length < 2;
+  sel.title = list.length < 2 ? 'This page has one business set' : '';
   sel.innerHTML = list.map(b => `<option value="${esc(b.id)}" ${b.id === biz.id ? 'selected' : ''}>${esc(b.label)}</option>`).join('');
   sel.addEventListener('change', () => {
     const q = new URLSearchParams(location.search);
@@ -1148,7 +1159,9 @@ async function init() {
   const q = `?biz=${encodeURIComponent(App.business.id)}`;
   $('#callerLink').href = `caller.html${q}`;
   $('#chatLink').href = `chat.html${q}`;
-  $('#callerLink').classList.toggle('hidden', !(CFG.enableFakeCall && typeof FakeCall !== 'undefined'));
+  const noFake = !(CFG.enableFakeCall && typeof FakeCall !== 'undefined');
+  $('#callerLink').classList.toggle('disabled', noFake);
+  if (noFake) { $('#callerLink').setAttribute('aria-disabled', 'true'); $('#callerLink').title = 'The fake caller is not enabled on this page'; }
   App.view = location.hash.replace(/^#\/?/, '') || 'live';
   bindEvents();
   App.mode = null;
