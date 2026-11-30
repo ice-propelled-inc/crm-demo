@@ -174,8 +174,12 @@ export async function bookSlot(args: any, callId: string | null, byAdmin = false
   const { data, error } = await q.select().single();
   if (error) throw new Error(error.message);
   if (callId) {
+    // Fields sent only with book_slot (for example wait_or_drop) also go to the live intake.
+    const fromArgs = Object.fromEntries(config.appointment_fields
+      .filter((f: any) => args[f.id] !== undefined && args[f.id] !== null && args[f.id] !== "")
+      .map((f: any) => [f.id, args[f.id]]));
     await db.from("call_state")
-      .update({ fields: { ...(await stateFields(callId)), datetime: start, [resourceField(config)]: doc.id } })
+      .update({ fields: { ...(await stateFields(callId)), ...fromArgs, datetime: start, [resourceField(config)]: doc.id } })
       .eq("call_id", callId);
   }
   await coverageTask(business, data);
@@ -191,8 +195,24 @@ async function stateFields(callId: string) {
   return data?.fields || {};
 }
 
+// A template placeholder instead of a number ("{{customer.number}}", "{caller_phone}"): use the number of the call row.
+const isPlaceholder = (v: unknown) => typeof v === "string" && /[{}]|customer\.number|caller_phone/i.test(v);
+async function callPhone(callId: string): Promise<string | null> {
+  const { data } = await db.from("calls").select("phone").eq("id", callId).maybeSingle();
+  return data?.phone || null;
+}
+async function fixPhones(args: any, callId: string) {
+  for (const obj of [args, args?.fields]) {
+    if (obj && isPlaceholder(obj.phone)) {
+      const phone = await callPhone(callId);
+      if (phone) obj.phone = phone; else delete obj.phone;
+    }
+  }
+}
+
 export async function runTool(name: string, args: any, callId: string) {
   const { business, config, schedule, now } = await context(await callBusiness(callId));
+  await fixPhones(args, callId);
   switch (name) {
     case "get_free_slots": {
       const from = args.date && args.date >= now.date ? args.date : now.date;
@@ -259,7 +279,8 @@ export async function runTool(name: string, args: any, callId: string) {
     }
     case "update_call_state": {
       const fields = await updateCallState(callId, args);
-      return { ok: true, missing_required: missingRequired(config, fields) };
+      // caller_phone: the caller's number when the call has no caller ID in the prompt (web calls).
+      return { ok: true, missing_required: missingRequired(config, fields), caller_phone: await callPhone(callId) };
     }
     default:
       return { error: `Unknown tool "${name}"` };

@@ -4,13 +4,17 @@
 import { env, resourceField } from "./common.ts";
 
 const LIQUID_NOW = (tz: string) => `{{"now" | date: "%A, %B %d, %Y, %I:%M %p", "${tz}"}}`;
+// Vapi fills {{customer.number}} on phone calls only; a web call (fake caller page) has no caller ID.
+const CALLER = '{{customer.number | default: "unknown"}}';
+const CALLER_LINE = `Caller phone number (caller ID): ${CALLER}. If it is unknown (web call), use caller_phone from the ` +
+  "update_call_state result; if that is empty too, ask for the number. Never say or store a placeholder.";
 const flat = (rules: Record<string, any>) => Object.values(rules || {}).flatMap((v) => (Array.isArray(v) ? v : [v]));
 
 export function agentPrompt(config: any, schedule: any, channel: "phone" | "chat", nowText?: string): string {
   const c = config.clinic || config.business;
   const now = nowText ?? LIQUID_NOW(c.timezone);
   const intro = (channel === "chat" ? config.prompts.chat || config.prompts.agent : config.prompts.agent)
-    .replaceAll("{clinic.name}", c.name).replaceAll("{business.name}", c.name).replaceAll("{{now}}", now);
+    .replaceAll("{clinic.name}", c.name).replaceAll("{business.name}", c.name).replaceAll("{{now}}", now).replaceAll("{{customer.number}}", CALLER);
   const h = config.handoff;
   const labels = config.labels || {};
   const say = (s: any) => (channel === "chat" && s.chat_say) || s.say || s.goal;
@@ -20,13 +24,14 @@ export function agentPrompt(config: any, schedule: any, channel: "phone" | "chat
       ? "You are writing in a web chat: short messages, one question at a time, no markdown."
       : "Be warm, brief and clear: one question at a time, short sentences, no lists or markdown.",
     `Current date and time: ${now}.`,
-    channel === "phone" ? "Caller phone number (caller ID): {{customer.number}}." : "There is no caller ID in the chat: ask for the phone number.",
+    channel === "phone" ? CALLER_LINE : "There is no caller ID in the chat: ask for the phone number.",
     "",
     "## Rules",
     ...flat(config.rules).map((r) => `- ${r}`),
     "- Use only the knowledge base and the services list below. Never invent prices, names or slots.",
     "- Always get slots from get_free_slots and book only slots it returned. Dates are YYYY-MM-DD, times HH:MM, local time.",
     "- If a tool returns an error, follow what the error says.",
+    "- Report every answer as soon as the caller gives it: call update_call_state with that field (field ids below), even when the caller answers out of order. Do not keep a field for book_slot only.",
     "",
     "## Handoff",
     "Hand over when:",

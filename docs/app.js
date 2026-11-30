@@ -415,8 +415,23 @@ function viewLive() {
   const sg = suggestionsFor(call, st);
   const tasks = [...App.tasks.values()].filter(t => t.call_id === call.id);
 
-  const stages = cfg.funnel_stages.filter(s => s.id !== 'handoff').map(s => {
-    const cls = s.id === st.stage ? 'current' : st.visitedStages.includes(s.id) ? 'done' : '';
+  // A stage is done when the AI reported it, or when its data is collected: callers often answer out of order.
+  // Stages without fields (greeting, intent) are done once a later stage is reached.
+  const stageList = cfg.funnel_stages.filter(s => s.id !== 'handoff');
+  const booked = appt && appt.status !== 'draft' && appt.status !== 'cancelled';
+  const byData = s => {
+    if (s.id === 'confirmation' || s.id === 'closing') return s.id === 'confirmation' && booked;
+    const ids = [...new Set(cfg.script.filter(x => x.stage === s.id).flatMap(x => x.collects || []))];
+    if (!ids.length) return false;
+    const req = ids.filter(id => cfg.appointment_fields.find(f => f.id === id)?.required);
+    return (req.length ? req : ids).every(id => st.fields[id]);
+  };
+  const reached = stageList.map(s => s.id === st.stage || st.visitedStages.includes(s.id) || byData(s));
+  const last = reached.lastIndexOf(true);
+  const stages = stageList.map((s, i) => {
+    const hasFields = cfg.script.some(x => x.stage === s.id && (x.collects || []).length);
+    const done = st.visitedStages.includes(s.id) || byData(s) || (!hasFields && i < last && s.id !== 'closing');
+    const cls = s.id === st.stage ? 'current' : done ? 'done' : '';
     return `<span class="stage ${cls}">${esc(s.label)}</span>`;
   }).join('');
 

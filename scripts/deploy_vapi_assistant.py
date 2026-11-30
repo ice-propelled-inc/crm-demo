@@ -35,6 +35,10 @@ ROOT = Path(__file__).resolve().parent.parent
 API = "https://api.vapi.ai"
 BUSINESSES = ROOT / "docs" / "crm-demo-local" / "businesses"
 NOW = '{{"now" | date: "%A, %B %d, %Y, %I:%M %p", "TZ"}}'
+# Vapi fills {{customer.number}} on phone calls only; a web call (fake caller page) has no caller ID.
+CALLER = '{{customer.number | default: "unknown"}}'
+CALLER_LINE = (f"Caller phone number (caller ID): {CALLER}. If it is unknown (web call), use caller_phone from the "
+               "update_call_state result; if that is empty too, ask for the number. Never say or store a placeholder.")
 
 
 def business_dir(business: str) -> Path:
@@ -70,18 +74,20 @@ def build_prompt(config: dict, schedule: dict) -> str:
     rules = [r for v in config["rules"].values() for r in (v if isinstance(v, list) else [v])]
     doctors = schedule.get("doctors") or schedule.get("resources") or []
     intro = (config["prompts"]["agent"].replace("{clinic.name}", info["name"]).replace("{business.name}", info["name"])
-             .replace("{{now}}", now))
+             .replace("{{now}}", now).replace("{{customer.number}}", CALLER))
     lines = [
         intro,
         "Be warm, brief and clear: one question at a time, short sentences, no lists or markdown.",
         f"Current date and time: {now}.",
-        "Caller phone number (caller ID): {{customer.number}}.",
+        CALLER_LINE,
         "",
         "## Rules",
         *[f"- {r}" for r in rules],
         "- Use only the knowledge base and the services list below. Never invent prices, names or slots.",
         "- Always get slots from get_free_slots and book only slots it returned. Dates are YYYY-MM-DD, times HH:MM, local time.",
         "- If a tool returns an error, follow what the error says.",
+        "- Report every answer as soon as the caller gives it: call update_call_state with that field (field ids below), "
+        "even when the caller answers out of order. Do not keep a field for book_slot only.",
         "",
         "## Handoff",
         "Hand over when:",

@@ -59,10 +59,10 @@
     { "id": "name", "label": "Customer name", "required": true },
     { "id": "phone", "label": "Phone", "required": true, "note": "Calls: auto-detected from caller ID, the caller confirms it. Chat: asked" },
     { "id": "vehicle", "label": "Vehicle (make, model, year)", "required": true },
-    { "id": "mileage", "label": "Mileage (km)", "required": false },
+    { "id": "mileage", "label": "Mileage (km)", "required": false, "note": "Store digits and the unit only, for example 68000 km; convert miles to km only if the caller says miles (say so). Read the number back to confirm it" },
     { "id": "service", "label": "Service", "required": true },
     { "id": "problem", "label": "Problem or request", "required": true },
-    { "id": "wait_or_drop", "label": "Waits or drops off", "required": false, "note": "wait or drop_off; waiting only for jobs up to about an hour" },
+    { "id": "wait_or_drop", "label": "Waits or drops off", "required": false, "note": "Exactly wait or drop_off. \"I'll drop it off\", \"I'll leave it\", \"pick it up later\" mean drop_off; \"I'll wait\", \"I'll stay\" mean wait. Waiting only for jobs up to about an hour" },
     { "id": "datetime", "label": "Appointment time", "required": true },
     { "id": "mechanic", "label": "Mechanic", "required": false, "note": "If the caller has no preference, assigned automatically (whoever is on shift)" }
   ],
@@ -101,7 +101,7 @@
       "step": "ask_vehicle",
       "stage": "vehicle",
       "collects": ["vehicle", "mileage"],
-      "say": "What car is it: make, model and year? And roughly how many kilometres?"
+      "say": "What car is it: make, model and year? And roughly how many kilometres are on it?"
     },
     { "step": "ask_problem", "stage": "problem", "collects": ["problem"], "say": "What would you like us to do, or what is the car doing?" },
     {
@@ -133,7 +133,7 @@
     "safety_first": "If the caller describes brakes that do not work, steering problems, smoke, fuel smell, or a red temperature or oil warning light, tell them not to drive the car, offer a tow with City Tow, and hand over to the administrator (unsafe_vehicle).",
     "no_diagnosis": "Never diagnose the problem or promise a fixed price. Give the price range and say the mechanic inspects the car and confirms the final price; nothing is done without the customer's approval. For unclear symptoms book a diagnostic.",
     "capacity": "The shop has two service bays and four mechanics on a 2/2 schedule: two mechanics work each day, one per bay. get_free_slots already accounts for who is on shift and for both bays.",
-    "waiting": "Customers can wait only for jobs up to about an hour (oil change, tire swap, battery, brake fluid). For longer jobs suggest dropping the car off.",
+    "waiting": "Customers can wait only for jobs up to about an hour (oil change, tire swap, battery, brake fluid). For longer jobs suggest dropping the car off. As soon as the caller answers, call update_call_state with wait_or_drop set to wait or drop_off, and pass the same value to book_slot.",
     "slot_selection": [
       "Ask whether the caller wants the earliest visit or a preferred day.",
       "Propose an arrival time on that day.",
@@ -144,7 +144,8 @@
     "notifications": "Confirmation and reminder messages are sent by the system only when settings.notifications has the channel on and the event enabled. Tell the caller about a message only in that case.",
     "copilot_message": "In Copilot mode, when nobody answered: take a message (name, phone, reason), call create_task with type callback, and do not book.",
     "chat": "In the chat, follow the same script, rules and tools. Ask for the phone number. A handoff invites the administrator into the chat; if nobody joins within business.chat_timeout_sec, create a callback task.",
-    "tasks": "Call create_task when someone must act after the conversation: callback or urgent_callback (see task_types)."
+    "tasks": "Call create_task when someone must act after the conversation: callback or urgent_callback (see task_types).",
+    "mileage": "Mileage: callers say it in many ways (sixty-eight thousand, 68k, about 68 thousand kilometres). Store it as digits with the unit, for example 68000 km, and read it back once in words to confirm. If unsure, ask again; never guess. Mileage is optional: do not insist."
   },
   "handoff": {
     "triggers": [
@@ -183,7 +184,12 @@
       "Rahman",
       "Okafor",
       "Rossi",
-      "City Tow"
+      "City Tow",
+      "kilometres",
+      "kilometers",
+      "km",
+      "mileage",
+      "thousand"
     ]
   },
   "tools": [
@@ -264,7 +270,7 @@
               "mileage": { "type": "string" },
               "service": { "type": "string" },
               "problem": { "type": "string" },
-              "wait_or_drop": { "type": "string" },
+              "wait_or_drop": { "type": "string", "enum": ["wait", "drop_off"] },
               "datetime": { "type": "string" },
               "mechanic": { "type": "string" }
             }
