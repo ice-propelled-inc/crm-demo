@@ -88,6 +88,19 @@ async function onMessage(ev, p) {
       S.phase = 'admin';
       setStatus('Talking to the administrator', 'ok');
       log('The administrator answered');
+      // The microphone was released while the AI assistant had the call: open it again for the administrator.
+      if (!S.mic) {
+        try {
+          S.mic = await openMic();
+        } catch (e) {
+          console.error(e);
+          log('Cannot open the microphone for the administrator');
+          send('hangup', {});
+          S.phase = 'transfer-ring';
+          transferFailed();
+          return;
+        }
+      }
       S.pc = FakeCall.peer(S.mic, FakeCall.play);
       send('offer', { sdp: await FakeCall.offer(S.pc) });
     } else if (ev === 'answer' && S.pc) {
@@ -107,10 +120,16 @@ async function onMessage(ev, p) {
 
 /* ---------- AI assistant (Vapi web call) ---------- */
 
+const openMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+
 async function noAdmin() {
   if (S.phase !== 'ringing') return;
   send('cancel', {});
   S.phase = 'ai';
+  // Vapi opens its own microphone capture. A second open capture of the same microphone can disturb echo
+  // cancellation in the browser (the assistant then hears itself and stops), so release ours until a handoff.
+  S.mic?.getTracks().forEach(t => t.stop());
+  S.mic = null;
   log('No answer, the AI assistant answers');
   setStatus('Talking to the AI assistant', 'accent');
   try {
@@ -206,7 +225,7 @@ async function startCall() {
   if (!CFG.supabaseUrl || !CFG.supabaseAnonKey) { toast('Set supabaseUrl and supabaseAnonKey in config.js'); return; }
   $('#callLog').innerHTML = '';
   try {
-    S.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    S.mic = await openMic();
     S.phase = 'ringing';
     setStatus('Connecting…', 'warn');
     S.callId = (await fn('fake-call', { action: 'start', phone: $('#phone').value.trim(), business: S.business })).call_id;

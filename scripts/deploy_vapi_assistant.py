@@ -89,6 +89,7 @@ def build_prompt(config: dict, schedule: dict) -> str:
         "- Report every answer as soon as the caller gives it: call update_call_state with that field (field ids below), "
         "even when the caller answers out of order. Do not keep a field for book_slot only.",
         "- Names: never guess or invent a name. If you did not hear it clearly or it is unusual, ask the caller to spell it letter by letter, then read it back. Store it exactly as spelled.",
+        "- Unclear speech: if the caller's words make no sense in context (they may speak another language and the speech recognition turns it into random English words), do not guess. Say politely: \"I'm sorry, I didn't quite catch that. I can only help in English. Could you please say it again in English?\"",
         "- Corrections: when the caller corrects any detail, even after booking, call update_call_state with the corrected field at once and confirm it; a booked appointment is updated too (for a new time or service use reschedule).",
         "",
         "## Handoff",
@@ -134,6 +135,48 @@ def build_prompt(config: dict, schedule: dict) -> str:
     return "\n".join(lines)
 
 
+# Interruptions need a recognized word, so echo from the speakers, noise or speech the recognizer cannot turn
+# into English words do not cut the assistant off. Silence hooks: after 8 s the assistant asks politely to repeat
+# in English, unless the caller asked it to wait ("give me a minute"); then it waits and asks after a minute.
+# The call ends only after 3 minutes of silence. Same values in supabase/functions/_shared/prompt.ts (VOICE_PLAN).
+VOICE_PLAN = {
+    "stopSpeakingPlan": {
+        "numWords": 1
+    },
+    "silenceTimeoutSeconds": 180,
+    "hooks": [
+        {
+            "on": "customer.speech.timeout",
+            "options": {
+                "timeoutSeconds": 8,
+                "triggerMaxCount": 10,
+                "triggerResetMode": "onUserSpeech"
+            },
+            "do": [
+                {
+                    "type": "say",
+                    "prompt": "The caller has said nothing for 8 seconds. Conversation so far: {{transcript}}. If the caller's last words asked you to wait or said they need time (for example wait, hold on, give me a minute, one moment, just a second, let me check, let me find it), reply with an empty response: no words at all, they have up to a minute. Otherwise say politely, in one or two short sentences, that you didn't quite catch that, that you can only help in English, and ask them to say it again."
+                }
+            ]
+        },
+        {
+            "on": "customer.speech.timeout",
+            "options": {
+                "timeoutSeconds": 60,
+                "triggerMaxCount": 3,
+                "triggerResetMode": "onUserSpeech"
+            },
+            "do": [
+                {
+                    "type": "say",
+                    "prompt": "The caller has said nothing for a minute. Conversation so far: {{transcript}}. If they asked you to wait, ask politely in one short sentence whether they are ready to continue. Otherwise ask politely in one short sentence whether they are still on the line."
+                }
+            ]
+        }
+    ]
+}
+
+
 def build_assistant(config: dict, schedule: dict, env: dict[str, str], business: str = "dental") -> dict:
     server = {
         "url": env["FUNCTIONS_PUBLIC_URL"].rstrip("/") + f"/vapi-webhook?biz={business}",
@@ -173,6 +216,7 @@ def build_assistant(config: dict, schedule: dict, env: dict[str, str], business:
         },
         "server": server,
         "serverMessages": ["transcript", "status-update", "tool-calls", "end-of-call-report"],
+        **VOICE_PLAN,
         "endCallFunctionEnabled": True,
         "artifactPlan": {"recordingEnabled": True},
     }
