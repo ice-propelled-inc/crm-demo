@@ -143,6 +143,8 @@ label.field > span { color: var(--muted); font-size: .8rem; font-weight: 650; }
 .textbtn:disabled { color: var(--muted); cursor: default; opacity: .6; }
 select:disabled, input:disabled { opacity: .6; cursor: default; }
 .composer.off { background: #f4f6f5; }
+.rec { display: flex; align-items: center; gap: .6rem; margin-bottom: .4rem; }
+.rec .small { min-width: 130px; }
 .incoming {
   display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; padding: .7rem .9rem; margin-bottom: 14px;
   border-radius: 10px; background: var(--amber-bg); color: #5d3a0a; border: 1px solid #f2d9a6;

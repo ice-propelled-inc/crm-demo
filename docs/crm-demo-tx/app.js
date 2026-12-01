@@ -541,7 +541,8 @@ function viewConversations() {
       <td style="white-space:nowrap"><button class="textbtn" data-act="toggleConv" data-id="${esc(c.id)}">${open ? 'Hide' : 'Transcript'}</button>
         · <button class="textbtn" data-act="open" data-id="${esc(c.id)}">Live page</button></td>
     </tr>${open ? `<tr class="row-open"><td colspan="8">
-      ${c.recording_url ? `<audio controls preload="none" src="${esc(c.recording_url)}"></audio>` : ''}
+      ${c.recording_url ? `<div class="rec"><span class="muted small">${c.twilio_call_sid ? 'Call recording' : 'AI assistant part'}</span><audio controls preload="none" src="${esc(c.recording_url)}"></audio></div>` : ''}
+      ${c.admin_recording_url ? `<div class="rec"><span class="muted small">${esc(L('admin'))} part</span><audio controls preload="none" src="${esc(c.admin_recording_url)}"></audio></div>` : ''}
       <div class="messages" style="max-height:360px">${messagesHtml(c.id)}</div></td></tr>` : ''}`;
   }).join('');
   const notif = App.notifications.map(n => {
@@ -977,6 +978,7 @@ const Live = {
       fc.pc = FakeCall.peer(fc.mic, remote => {
         FakeCall.play(remote);
         if (!this.stt) this.startTranscription(fc.mic, remote, fc.callId).catch(e => { console.error(e); toast('Transcription: ' + e.message); });
+        if (!fc.rec) fc.rec = startRecording(fc.mic, remote);
       });
       fake('answer', { sdp: await FakeCall.answer(fc.pc, p.sdp) });
     } else if (ev === 'hangup' && this.fakeCall?.callId === p.call_id) {
@@ -994,9 +996,23 @@ const Live = {
 
   endFake() {
     if (!this.fakeCall) return;
+    const { callId, rec } = this.fakeCall;
     this.stopTranscription();
+    const done = rec?.stop();   // stop before the microphone closes; the last chunk is flushed on stop
     FakeCall.close(this.fakeCall.pc, this.fakeCall.mic);
     this.fakeCall = null;
+    if (done) done.then(blob => this.saveRecording(callId, blob)).catch(e => { console.error(e); toast('Recording not saved: ' + e.message); });
+  },
+
+  // Upload the administrator's recording of a fake call to the "recordings" bucket and link it to the call.
+  async saveRecording(callId, blob) {
+    if (!blob?.size || !this.sb) return;
+    const type = (blob.type || 'audio/webm').split(';')[0];
+    const { path, token } = await this.fn('admin', { action: 'recording-upload', call_id: callId, ext: type === 'audio/mp4' ? 'm4a' : 'webm' });
+    const { error } = await this.sb.storage.from('recordings').uploadToSignedUrl(path, token, blob, { contentType: type });
+    if (error) throw new Error(error.message);
+    await this.fn('admin', { action: 'recording-saved', call_id: callId, path });
+    toast('Call recording saved');
   },
 
   stopTranscription() {
@@ -1008,6 +1024,26 @@ const Live = {
     this.stt = null;
   },
 };
+
+// Record both voices of a browser-to-browser call (administrator's microphone + caller) into one audio file.
+// Returns { stop() -> Promise<Blob> }.
+function startRecording(local, remote) {
+  const ctx = new AudioContext();
+  const dest = ctx.createMediaStreamDestination();
+  ctx.createMediaStreamSource(local).connect(dest);
+  ctx.createMediaStreamSource(remote).connect(dest);
+  const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+  const rec = new MediaRecorder(dest.stream, mimeType ? { mimeType } : {});
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.start(1000);
+  return {
+    stop: () => new Promise(resolve => {
+      const finish = () => { ctx.close().catch(() => {}); resolve(new Blob(chunks, { type: rec.mimeType || mimeType || 'audio/webm' })); };
+      if (rec.state === 'inactive') finish(); else { rec.onstop = finish; rec.stop(); }
+    }),
+  };
+}
 
 /* ---------- Navigation, mode switching and events ---------- */
 

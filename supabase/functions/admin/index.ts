@@ -7,6 +7,8 @@
 //   chat-join   { call_id }                     the administrator takes over a chat
 //   takeover    { call_id }                     the administrator takes a call or chat over from the AI
 //   chat-end    { call_id }                     the administrator ends a chat
+//   recording-upload { call_id, ext }           signed upload URL for the administrator's recording of a fake call
+//   recording-saved  { call_id, path }          store the uploaded recording as calls.admin_recording_url
 //   chat-reply  { call_id, text }               the administrator writes in a chat; the observer updates the live page
 //   reminders   { business? }                   send due reminders (call it from pg_cron every 15 minutes)
 import { CORS, db, dropConfigCache, env, json, loadConfig, normBiz, pinError, seedConfig, systemMessage } from "../_shared/common.ts";
@@ -134,6 +136,25 @@ Deno.serve(async (req) => {
 
       case "takeover":
         return json(await takeOver(body.call_id));
+
+      case "recording-upload": {
+        // Signed upload URL for the administrator's recording of a fake call (the page uploads the file itself).
+        const { data: call } = await db.from("calls").select("id").eq("id", body.call_id).maybeSingle();
+        if (!call) return json({ error: "Unknown call" }, 400);
+        const ext = body.ext === "m4a" ? "m4a" : "webm";
+        const { data, error } = await db.storage.from("recordings").createSignedUploadUrl(`${call.id}/admin-${Date.now()}.${ext}`);
+        if (error) throw new Error(error.message);
+        return json({ path: data.path, token: data.token });
+      }
+
+      case "recording-saved": {
+        const path = String(body.path || "");
+        if (!body.call_id || !path.startsWith(`${body.call_id}/`)) return json({ error: "Bad recording path" }, 400);
+        const url = db.storage.from("recordings").getPublicUrl(path).data.publicUrl;
+        const { error } = await db.from("calls").update({ admin_recording_url: url }).eq("id", body.call_id);
+        if (error) throw new Error(error.message);
+        return json({ ok: true, url });
+      }
 
       case "chat-end": {
         // The administrator ends a chat they took over; the visitor's page sees the ended call over Realtime.
