@@ -107,6 +107,9 @@ Deno.serve(async (req) => {
         const callId = await ensureCall(msg.call, business);
         const url = msg.recordingUrl ?? msg.artifact?.recordingUrl ?? msg.artifact?.recording?.mono?.combinedUrl;
         if (url) await db.from("calls").update({ recording_url: url }).eq("id", callId);
+        // Why Vapi ended its part of the call (for example "customer-ended-call" or a pipeline error):
+        // shown in the transcript so failed calls can be diagnosed from the Call Desk.
+        if (msg.endedReason) await systemMessage(callId, `AI assistant call ended: ${msg.endedReason}`);
         break;
       }
     }
