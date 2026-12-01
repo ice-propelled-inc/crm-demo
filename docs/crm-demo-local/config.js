@@ -41,5 +41,6 @@ window.DEMO_CONFIG = {
   // Assistant per business set (python scripts/deploy_vapi_assistant.py --business <id> prints the id).
   vapiAssistants: { sushi: "3bfe5495-4b68-4543-91bf-179be836f321", plumber: "4da7e2b5-8f37-44f4-8442-c2465486590b", locksmith: "fc2d3792-4fba-40ad-a5fc-2855bf293bc9", autorepair: "a56ab2a2-e86f-4ec6-9456-a3bd4a1ac3a1" },
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-  defaultMode: "replay"    // "replay" or "live"
+  defaultMode: "live",     // "replay" or "live"
+  enableReplay: false      // false: hide the Replay/Live switch and the Replay bar; the page runs in Live mode
 };

@@ -32,5 +32,6 @@ window.DEMO_CONFIG = {
   functionsUrl: "",        // default: <supabaseUrl>/functions/v1
   enableSoftphone: true,
   softphone: "twilio",       // "twilio" or "telnyx"
-  defaultMode: "replay"    // "replay" or "live"
+  defaultMode: "live",     // "replay" or "live"
+  enableReplay: false      // false: hide the Replay/Live switch and the Replay bar; the page runs in Live mode
 };

@@ -1064,6 +1064,7 @@ function applyBranding() {
 }
 
 async function switchMode(mode) {
+  if (mode === 'replay' && CFG.enableReplay === false) return;
   if (mode === App.mode && (mode === 'replay' || Live.sb)) return;
   if (mode === 'live' && !isLiveConfigured()) { toast('Live mode needs supabaseUrl and supabaseAnonKey in config.js'); return; }
   if (typeof Replay !== 'undefined') Replay.stop();
@@ -1216,7 +1217,11 @@ async function init() {
   App.view = location.hash.replace(/^#\/?/, '') || 'live';
   bindEvents();
   App.mode = null;
-  await switchMode(CFG.defaultMode === 'live' && isLiveConfigured() ? 'live' : 'replay');
+  // enableReplay: false hides Replay (switch and scenario bar); the page always runs in Live mode.
+  const noReplay = CFG.enableReplay === false;
+  $('#modeSwitch').classList.toggle('hidden', noReplay);
+  $('#replayBar').classList.toggle('hidden', noReplay);
+  await switchMode(noReplay || (CFG.defaultMode === 'live' && isLiveConfigured()) ? 'live' : 'replay');
   if (typeof Replay !== 'undefined') Replay.setupBar();
 }
 
