@@ -9,10 +9,11 @@
 //   chat-end    { call_id }                     the administrator ends a chat
 //   recording-upload { call_id, ext }           signed upload URL for the administrator's recording of a fake call
 //   recording-saved  { call_id, path }          store the uploaded recording as calls.admin_recording_url
+//   phone-line  { business }                    point the Vapi phone line at this business's assistant
 //   chat-reply  { call_id, text }               the administrator writes in a chat; the observer updates the live page
 //   reminders   { business? }                   send due reminders (call it from pg_cron every 15 minutes)
 import { CORS, db, dropConfigCache, env, json, loadConfig, normBiz, pinError, seedConfig, systemMessage } from "../_shared/common.ts";
-import { pushToVapi } from "../_shared/prompt.ts";
+import { pushToVapi, switchPhoneLine } from "../_shared/prompt.ts";
 import { observe } from "../_shared/observer.ts";
 import { sendDueReminders } from "../_shared/notify.ts";
 
@@ -169,6 +170,9 @@ Deno.serve(async (req) => {
         }
         return json({ ok: true });
       }
+
+      case "phone-line":
+        return json(await switchPhoneLine(business));
 
       case "chat-reply": {
         if (!body.call_id || !body.text) return json({ error: "call_id and text are required" }, 400);

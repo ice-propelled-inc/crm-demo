@@ -788,6 +788,23 @@ const Live = {
       const sp = Softphones[CFG.softphone || 'twilio'];
       sp.init(this).then(d => { this.device = d; }).catch(e => { console.error(e); toast('Softphone: ' + e.message); });
     }
+    this.syncPhoneLine();
+  },
+
+  // The Vapi phone line answers as the business selected on this page: the admin function points the
+  // Vapi SIP number at this business's assistant. The badge and a toast show the result.
+  async syncPhoneLine() {
+    const el = $('#lineStatus');
+    const show = (text, cls, title) => { el.textContent = text; el.className = 'badge ' + cls; el.title = title; };
+    show('Phone line…', 'amber', 'Switching the AI phone line to this business');
+    try {
+      const out = await this.fn('admin', { action: 'phone-line', business: this.biz() });
+      if (!out.ok) { show('Phone line: not switched', 'red', out.message); toast(out.message); return; }
+      show(`Phone line: ${App.business?.label || this.biz()}`, 'green', out.message);
+      if (out.changed) toast(`AI phone line switched to ${App.business?.label || this.biz()}`);
+    } catch (e) {
+      console.error(e); show('Phone line: error', 'red', e.message); toast('Phone line: ' + e.message);
+    }
   },
 
   biz: () => App.business?.id || 'dental',

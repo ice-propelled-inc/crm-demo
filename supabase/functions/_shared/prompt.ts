@@ -105,3 +105,18 @@ export async function pushToVapi(business: string, config: any, schedule: any): 
   });
   return `updated assistant ${a.id}`;
 }
+
+// Point the Vapi SIP number (VAPI_SIP_URI, where unanswered phone calls go) at the assistant of a business set,
+// so the phone line answers as the business selected on the Call Desk page.
+export async function switchPhoneLine(business: string): Promise<{ ok: boolean; changed: boolean; name?: string; message: string }> {
+  if (!Deno.env.get("VAPI_API_KEY")) return { ok: false, changed: false, message: "VAPI_API_KEY is not set in the Edge Function secrets" };
+  const sip = env("VAPI_SIP_URI");
+  const [assistants, numbers] = await Promise.all([vapi("GET", "/assistant?limit=100"), vapi("GET", "/phone-number?limit=100")]);
+  const a = assistants.find((x: any) => String(x.server?.url || "").endsWith(`biz=${business}`));
+  if (!a) return { ok: false, changed: false, message: `No Vapi assistant for ${business} (run scripts/deploy_vapi_assistant.py --business ${business})` };
+  const n = numbers.find((x: any) => x.sipUri === sip);
+  if (!n) return { ok: false, changed: false, message: "No Vapi phone number for VAPI_SIP_URI (run scripts/deploy_vapi_assistant.py once)" };
+  if (n.assistantId === a.id) return { ok: true, changed: false, name: a.name, message: `Phone line answers as ${a.name}` };
+  await vapi("PATCH", `/phone-number/${n.id}`, { assistantId: a.id });
+  return { ok: true, changed: true, name: a.name, message: `Phone line switched to ${a.name}` };
+}
