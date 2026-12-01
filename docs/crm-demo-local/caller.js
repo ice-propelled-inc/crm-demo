@@ -114,23 +114,34 @@ async function noAdmin() {
   log('No answer, the AI assistant answers');
   setStatus('Talking to the AI assistant', 'accent');
   try {
-    await action('ai');
-    await startVapi();
+    // In parallel: the call row switches to the AI while the Vapi web call connects.
+    await Promise.all([action('ai'), startVapi()]);
   } catch (e) {
     console.error(e); toast(e.message); finish('Cannot start the AI assistant');
   }
 }
+
+// The Vapi SDK loads while the administrator's phone rings, so the AI part starts sooner.
+const loadVapiSdk = () => (S.vapiSdk ||= import(VAPI_SDK).catch(e => { S.vapiSdk = null; throw e; }));
 
 async function startVapi() {
   const assistantId = S.business === 'dental' ? CFG.vapiAssistantId : CFG.vapiAssistants?.[S.business];
   if (!CFG.vapiPublicKey || !assistantId) {
     throw new Error(`Set vapiPublicKey and the ${S.business} assistant id in config.js (scripts/deploy_vapi_assistant.py --business ${S.business})`);
   }
-  const mod = await import(VAPI_SDK);
+  const t0 = Date.now();
+  const mod = await loadVapiSdk();
   const Vapi = mod.default?.default || mod.default;
   const vapi = new Vapi(CFG.vapiPublicKey);
   S.vapi = vapi;
-  vapi.on('speech-start', () => { S.speaking = true; });
+  // The log shows when Vapi connects and when the assistant's voice starts and stops, so a silent
+  // assistant (text in the transcript, no sound) can be told apart from a Vapi that is not speaking.
+  vapi.on('call-start', () => log(`AI assistant connected in ${((Date.now() - t0) / 1000).toFixed(1)} s`));
+  let firstSpeech = true;
+  vapi.on('speech-start', () => {
+    S.speaking = true;
+    if (firstSpeech) { firstSpeech = false; log(`AI assistant starts speaking (${((Date.now() - t0) / 1000).toFixed(1)} s)`); }
+  });
   vapi.on('speech-end', () => { S.speaking = false; S.lastSpeechEnd = Date.now(); });
   vapi.on('message', m => {
     const calls = m.toolCallList || m.toolCalls || [];
@@ -200,6 +211,7 @@ async function startCall() {
     setStatus('Connecting…', 'warn');
     S.callId = (await fn('fake-call', { action: 'start', phone: $('#phone').value.trim(), business: S.business })).call_id;
     S.transferPending = false;
+    loadVapiSdk().catch(e => console.error(e));
     ring(false);
   } catch (e) {
     console.error(e); toast(e.message);
