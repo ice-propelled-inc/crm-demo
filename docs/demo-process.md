@@ -370,3 +370,31 @@ Three prompts are built from it:
 When the administrator saves a change, an Edge Function rebuilds the prompts and pushes the agent prompt, tools and
 speech-to-text settings to Vapi through its API. The same speech-to-text settings are used for the Deepgram stream in
 UC2, so transcripts have the same quality in all use-cases.
+
+### 10.5 Self-hosting on a VPS (instead of GitHub Pages and Supabase)
+
+**Location decision (2026-12-02): a VPS in Toronto.** Fallback: US East (Ashburn / Northern Virginia).
+- Voice audio never passes through the VPS (caller → Twilio → Vapi, or browser → Daily → Vapi). Only webhooks and tool calls do.
+- The time-critical path is Vapi → `vapi-webhook` tool calls during a voice call. Vapi and Twilio run in the US;
+  Toronto ↔ US East is about 15–20 ms, small next to 0.5–1.5 s of LLM and voice generation.
+- Recordings, transcripts and caller details stay in Canada (PIPEDA), and the Call Desk users are in Toronto.
+- Choose US East instead only if data residency does not matter and the lowest tool-call latency does.
+- Toronto options: DigitalOcean TOR1, Vultr Toronto, Google Cloud northamerica-northeast2; nearby: AWS ca-central-1
+  and OVHcloud Beauharnois (Montreal area). Size: 2 vCPU, 4 GB RAM, 20+ GB disk.
+
+**Service stack:** self-hosted Supabase (Docker Compose from the `supabase/supabase` repo, `docker/` folder) keeps the
+code unchanged; only `config.js` and the secrets (`FUNCTIONS_PUBLIC_URL`, `PAGES_BASE_URL`) change.
+
+| Replaces | Service on the VPS |
+|---|---|
+| GitHub Pages | Nginx or Caddy serving `docs/` |
+| HTTPS | Caddy (auto TLS) or Certbot; required for the microphone and for Twilio/Vapi webhooks |
+| Supabase Postgres, REST, Realtime | PostgreSQL 15+, PostgREST, supabase/realtime |
+| Edge Functions | supabase/edge-runtime (Deno) |
+| Storage (`recordings` bucket) | supabase/storage-api (files on disk) or MinIO |
+| API gateway | Kong (part of the Supabase stack) |
+| pg_cron reminders | pg_cron or a system cron job calling `admin` → `reminders` |
+| Backups | `pg_dump` cron job and a copy of the storage folder |
+
+Vapi, Twilio, Gemini and Deepgram stay external; after the move, redeploy the Vapi assistants and update the Twilio
+webhook URLs to the new domain.
