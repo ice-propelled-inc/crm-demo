@@ -10,6 +10,10 @@ verify_jwt = false
 [functions.telnyx-voice]
 verify_jwt = false
 
+# Called by another server (AI-chat-helper); checked by the x-crm-api-key header (CRM_API_KEY secret).
+[functions.crm-api]
+verify_jwt = false
+
 # Called by the page with the anon key (JWT checked by Supabase) and the optional admin PIN.
 [functions.twilio-token]
 verify_jwt = true

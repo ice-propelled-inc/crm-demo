@@ -13,15 +13,23 @@ from sqlalchemy import select
 
 from app.db.models import Channel, Operator, Tenant, UrgentManager, User
 from app.db.session import get_sessionmaker
-from app.domain.types import ChannelKind, CommunicationType
+from app.domain.types import ChannelKind, CommunicationType, CrmType
 from app.security import encrypt
 
 DEV_TENANT_NAME = "Dev shop (mock CRM)"
 
 
 async def create_tenant(
-    name: str, base_url: str, client_id: str, client_secret: str, webhook_secret: str | None
+    name: str,
+    base_url: str,
+    client_id: str,
+    client_secret: str,
+    webhook_secret: str | None,
+    crm_type: str = CrmType.GENERIC_HTTP.value,
 ) -> Tenant:
+    if crm_type not in {t.value for t in CrmType}:
+        known = ", ".join(t.value for t in CrmType)
+        raise SystemExit(f'Unknown CRM type "{crm_type}". Known types: {known}.')
     async with get_sessionmaker()() as session:
         tenant = Tenant(
             name=name,
@@ -29,6 +37,7 @@ async def create_tenant(
             crm_client_id=client_id,
             crm_client_secret_enc=encrypt(client_secret),
             crm_webhook_secret_enc=encrypt(webhook_secret) if webhook_secret else None,
+            crm_type=crm_type,
         )
         session.add(tenant)
         await session.commit()
@@ -100,6 +109,13 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--client-id", required=True)
     create.add_argument("--client-secret", required=True)
     create.add_argument("--webhook-secret")
+    create.add_argument(
+        "--crm-type",
+        default=CrmType.GENERIC_HTTP.value,
+        help="where the orders go: "
+        + ", ".join(t.value for t in CrmType)
+        + " (voice_assistant: set its URL, business and key in the admin panel)",
+    )
     seed = sub.add_parser("seed-dev")
     seed.add_argument("--mock-base", default="http://mocks:8090")
     args = parser.parse_args(argv)
@@ -112,6 +128,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.client_id,
                 args.client_secret,
                 args.webhook_secret,
+                args.crm_type,
             )
         )
         print(tenant.id)

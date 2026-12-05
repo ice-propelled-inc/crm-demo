@@ -210,6 +210,22 @@ The module connects to the CRM through an adapter interface. This interface oper
 | Order status change events (payment included) | CRM → module webhook |
 | User login (admins and operators) | CRM OAuth |
 
+### CRM type
+
+Each tenant has a CRM type (admin panel → Connections → CRM connection, or `--crm-type` of `create-tenant`). The type selects the adapter for the catalog and the orders. User login always uses the OAuth CRM of the tenant.
+
+| Type | Orders | Status changes |
+|---|---|---|
+| `generic_http` | Orders of products with a payment link (`app/adapters/crm/generic_http.py`). Existing tenants have this type. | Webhook, status check |
+| `voice_assistant` | Appointments in the database of the voice assistant (crm-demo): the bot asks for the service, gets free times, then books the time with the client's name and phone (`app/adapters/crm/voice_assistant.py`). | Status check |
+
+An unknown type stops the CRM adapter with an error that names the type, the tenant and the known types. The admin panel accepts only the known types.
+
+`voice_assistant` settings:
+- **crm-api function URL**: `https://<project>.supabase.co/functions/v1/crm-api` of the voice assistant.
+- **Business id**: a business of the voice assistant desk, for example `dental`.
+- **API key**: the `CRM_API_KEY` secret of the crm-api function.
+
 ---
 
 ## HTTP endpoints (planned)

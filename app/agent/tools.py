@@ -65,6 +65,49 @@ TOOLS = [
 ]
 
 
+# A CRM that books appointments: these replace create_order.
+BOOKING_TOOLS = [
+    ToolSpec(
+        "get_free_slots",
+        "Get free appointment times for a service. Use it before you offer a time. "
+        "Dates are YYYY-MM-DD, times HH:MM, local time of the business.",
+        {
+            "type": "object",
+            "properties": {
+                "service_id": {"type": "string", "description": "product_id from search_catalog"},
+                "date": {"type": "string", "description": "a day the client wants (optional)"},
+                "time": {"type": "string", "description": "a time the client wants (optional)"},
+            },
+            "required": ["service_id"],
+        },
+    ),
+    ToolSpec(
+        "book_appointment",
+        "Book a service at a free time from get_free_slots. Ask for the client's name and phone "
+        "first. The system asks the client to confirm before the booking is made.",
+        {
+            "type": "object",
+            "properties": {
+                "service_id": {"type": "string"},
+                "start": {"type": "string", "description": "YYYY-MM-DDTHH:MM from get_free_slots"},
+                "name": {"type": "string"},
+                "phone": {"type": "string"},
+                "notes": {"type": "string", "description": "the client's request in a few words"},
+            },
+            "required": ["service_id", "start", "name", "phone"],
+        },
+    ),
+]
+
+
+def tools_for(crm: CRMAdapter) -> list[ToolSpec]:
+    """The tools of the main model for the CRM of the tenant."""
+    if not crm.supports_booking:
+        return TOOLS
+    tools = [t for t in TOOLS if t.name != "create_order"]
+    return [*tools[:1], *BOOKING_TOOLS, *tools[1:]]
+
+
 @dataclass
 class ToolContext:
     session: AsyncSession
@@ -83,6 +126,10 @@ async def run_tool(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> st
             return await _search_catalog(ctx, str(arguments.get("query", "")))
         if name == "create_order":
             return await _create_order(ctx, arguments.get("lines") or [])
+        if name == "get_free_slots" and ctx.crm.supports_booking:
+            return await _free_slots(ctx, arguments)
+        if name == "book_appointment" and ctx.crm.supports_booking:
+            return await _book(ctx, arguments)
         if name == "get_order_status":
             return await _order_status(ctx)
         if name == "cancel_order":
@@ -140,6 +187,38 @@ async def _create_order(ctx: ToolContext, lines: list[dict[str, Any]]) -> str:
         for ln in clean
     )
     ctx.confirmation = PendingConfirmation(OrderAction.CREATE, summary, {"lines": clean})
+    return json.dumps({"status": "confirmation_required"})
+
+
+async def _free_slots(ctx: ToolContext, arguments: dict[str, Any]) -> str:
+    service_id = str(arguments.get("service_id") or "")
+    if not service_id:
+        return json.dumps({"error": "service_id is required"})
+    slots = await ctx.crm.get_free_slots(
+        service_id=service_id,
+        date=str(arguments["date"]) if arguments.get("date") else None,
+        time=str(arguments["time"]) if arguments.get("time") else None,
+    )
+    found = [{"start": s.start, "label": s.label, "with": s.resource} for s in slots]
+    return json.dumps({"slots": found}, ensure_ascii=False)
+
+
+async def _book(ctx: ToolContext, arguments: dict[str, Any]) -> str:
+    payload = {
+        k: str(arguments.get(k) or "").strip() for k in ("service_id", "start", "name", "phone")
+    }
+    missing = [k for k, v in payload.items() if not v]
+    if missing:
+        return json.dumps({"error": f"missing: {', '.join(missing)}. Ask the client."})
+    notes = str(arguments.get("notes") or "").strip()
+    if notes:
+        payload["notes"] = notes
+    service = ctx.product_names.get(payload["service_id"], payload["service_id"])
+    summary = (
+        f"- {service}, {payload['start'].replace('T', ' ')}\n"
+        f"- {payload['name']}, {payload['phone']}"
+    )
+    ctx.confirmation = PendingConfirmation(OrderAction.BOOK, summary, payload)
     return json.dumps({"status": "confirmation_required"})
 
 

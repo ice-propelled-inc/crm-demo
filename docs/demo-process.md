@@ -445,3 +445,11 @@ Everything a business needs is edited on the desk in Live mode and saved by the 
 - A deploy is still necessary for a new tool, a new prompt section or other backend logic.
 - `scripts/deploy_vapi_assistant.py` is not needed for new businesses. It does not read the harness: running it resets
   the model, voice and silence settings of the assistant until the next save on the desk.
+
+### 10.8 Bookings from other systems (crm-api)
+
+The `crm-api` Edge Function lets another system book appointments of a business. AI-chat-helper uses it as its CRM
+(CRM type `voice_assistant`). Requests: POST JSON with the header `x-crm-api-key` = the `CRM_API_KEY` secret; actions
+`catalog`, `free_slots`, `book`, `status`, `cancel` (contract in `supabase/functions/crm-api/index.ts`). A booking gets
+status Filled, the same free-slot rules as the AI assistant and the usual notifications; it is not blocked by Copilot
+mode. Without the `CRM_API_KEY` secret the function answers 503.

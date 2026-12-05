@@ -467,10 +467,45 @@
       },
       "CrmConnectionIn": {
         "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "api_url": {
+            "anyOf": [
+              {
+                "pattern": "^https?://",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Url"
+          },
           "base_url": {
             "pattern": "^https?://",
             "title": "Base Url",
             "type": "string"
+          },
+          "business": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_-]{1,32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business"
           },
           "client_id": {
             "minLength": 1,
@@ -487,6 +522,10 @@
               }
             ],
             "title": "Client Secret"
+          },
+          "crm_type": {
+            "$ref": "#/components/schemas/CrmType",
+            "default": "generic_http"
           },
           "webhook_secret": {
             "anyOf": [
@@ -509,13 +548,50 @@
       },
       "CrmConnectionOut": {
         "properties": {
+          "api_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Url"
+          },
           "base_url": {
             "title": "Base Url",
             "type": "string"
           },
+          "business": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business"
+          },
           "client_id": {
             "title": "Client Id",
             "type": "string"
+          },
+          "crm_type": {
+            "title": "Crm Type",
+            "type": "string"
+          },
+          "crm_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Crm Types",
+            "type": "array"
+          },
+          "has_api_key": {
+            "title": "Has Api Key",
+            "type": "boolean"
           },
           "has_client_secret": {
             "title": "Has Client Secret",
@@ -535,10 +611,24 @@
           "client_id",
           "has_client_secret",
           "has_webhook_secret",
-          "webhook_url"
+          "webhook_url",
+          "crm_type",
+          "crm_types",
+          "api_url",
+          "business",
+          "has_api_key"
         ],
         "title": "CrmConnectionOut",
         "type": "object"
+      },
+      "CrmType": {
+        "description": "Where the orders of a tenant go. Each value has an adapter in app/adapters/crm/factory.py.",
+        "enum": [
+          "generic_http",
+          "voice_assistant"
+        ],
+        "title": "CrmType",
+        "type": "string"
       },
       "DelaySettings": {
         "properties": {

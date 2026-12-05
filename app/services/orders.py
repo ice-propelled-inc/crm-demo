@@ -70,6 +70,34 @@ async def execute_confirmed(
         )
         return note, created.payment_link
 
+    if pending.action is OrderAction.BOOK:
+        p = pending.payload
+        booked = await crm.book(
+            client_ref=str(conversation.client_id),
+            service_id=p["service_id"],
+            start=p["start"],
+            name=p["name"],
+            phone=p["phone"],
+            notes=p.get("notes"),
+        )
+        session.add(
+            Order(
+                tenant_id=conversation.tenant_id,
+                conversation_id=conversation.id,
+                client_id=conversation.client_id,
+                crm_order_id=booked.crm_order_id,
+                payment_link=None,
+                status=booked.status.value,
+                status_changed_at=deps.now(),
+            )
+        )
+        who = f" with {booked.assigned_to}" if booked.assigned_to else ""
+        note = (
+            f"The appointment {booked.crm_order_id} is booked: {booked.when}{who}. "
+            "Confirm the time to the client. There is no payment link."
+        )
+        return note, None
+
     crm_order_id = pending.payload["order_id"]
     state = await crm.cancel_order(crm_order_id)
     order = await session.scalar(

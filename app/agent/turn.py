@@ -31,7 +31,7 @@ from app.agent.prompts import (
     render,
     resolve_prompt,
 )
-from app.agent.tools import TOOLS, ToolContext, run_tool
+from app.agent.tools import ToolContext, run_tool, tools_for
 from app.agent.tracing import TracingLLM
 from app.db.models import Channel, Conversation, LanguagePack, Tenant, TurnTrace
 from app.domain.handoff_rules import TurnSignals, evaluate_handoff
@@ -279,7 +279,7 @@ async def _reply(
                 model=deps.settings.llm_model_main,
                 system=prompt,
                 messages=messages,
-                tools=TOOLS,
+                tools=tools_for(crm),
                 max_tokens=800,
             )
         )

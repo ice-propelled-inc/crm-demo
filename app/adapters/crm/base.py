@@ -64,6 +64,22 @@ class OrderState:
 
 
 @dataclass(frozen=True)
+class FreeSlot:
+    start: str  # YYYY-MM-DDTHH:MM, local time of the business
+    label: str
+    resource_id: str | None = None
+    resource: str | None = None
+
+
+@dataclass(frozen=True)
+class CreatedBooking:
+    crm_order_id: str
+    status: OrderStatus
+    when: str
+    assigned_to: str | None = None
+
+
+@dataclass(frozen=True)
 class OrderStatusEvent:
     event_id: str
     crm_order_id: str
@@ -72,6 +88,9 @@ class OrderStatusEvent:
 
 
 class CRMAdapter(ABC):
+    # True: the CRM books appointments (a service at a time) instead of orders of products.
+    supports_booking: bool = False
+
     # --- User login (OAuth authorization code with PKCE) ---
     @abstractmethod
     def authorization_url(self, *, state: str, redirect_uri: str, code_challenge: str) -> str: ...
@@ -104,3 +123,21 @@ class CRMAdapter(ABC):
 
         Raises InvalidWebhookSignature or CRMError.
         """
+
+    # --- Appointment booking (only when supports_booking is True) ---
+    async def get_free_slots(
+        self, *, service_id: str, date: str | None = None, time: str | None = None, limit: int = 5
+    ) -> list[FreeSlot]:
+        raise CRMError("This CRM does not book appointments")
+
+    async def book(
+        self,
+        *,
+        client_ref: str,
+        service_id: str,
+        start: str,
+        name: str,
+        phone: str,
+        notes: str | None = None,
+    ) -> CreatedBooking:
+        raise CRMError("This CRM does not book appointments")

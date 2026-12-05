@@ -837,21 +837,39 @@ export interface components {
         };
         /** CrmConnectionIn */
         CrmConnectionIn: {
+            /** Api Key */
+            api_key?: string | null;
+            /** Api Url */
+            api_url?: string | null;
             /** Base Url */
             base_url: string;
+            /** Business */
+            business?: string | null;
             /** Client Id */
             client_id: string;
             /** Client Secret */
             client_secret?: string | null;
+            /** @default generic_http */
+            crm_type: components["schemas"]["CrmType"];
             /** Webhook Secret */
             webhook_secret?: string | null;
         };
         /** CrmConnectionOut */
         CrmConnectionOut: {
+            /** Api Url */
+            api_url: string | null;
             /** Base Url */
             base_url: string;
+            /** Business */
+            business: string | null;
             /** Client Id */
             client_id: string;
+            /** Crm Type */
+            crm_type: string;
+            /** Crm Types */
+            crm_types: string[];
+            /** Has Api Key */
+            has_api_key: boolean;
             /** Has Client Secret */
             has_client_secret: boolean;
             /** Has Webhook Secret */
@@ -859,6 +877,12 @@ export interface components {
             /** Webhook Url */
             webhook_url: string;
         };
+        /**
+         * CrmType
+         * @description Where the orders of a tenant go. Each value has an adapter in app/adapters/crm/factory.py.
+         * @enum {string}
+         */
+        CrmType: "generic_http" | "voice_assistant";
         /** DelaySettings */
         DelaySettings: {
             /**

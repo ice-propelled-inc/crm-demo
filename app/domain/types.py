@@ -54,6 +54,15 @@ FINISHED_ORDER_STATUSES = frozenset(
 )
 
 
+class CrmType(StrEnum):
+    """Where the orders of a tenant go. Each value has an adapter in app/adapters/crm/factory.py."""
+
+    GENERIC_HTTP = "generic_http"  # the generic REST contract (app/adapters/crm/generic_http.py)
+    VOICE_ASSISTANT = (
+        "voice_assistant"  # the database of the voice assistant (crm-demo, crm-api function)
+    )
+
+
 class Role(StrEnum):
     ADMIN = "admin"
     OPERATOR = "operator"

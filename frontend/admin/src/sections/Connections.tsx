@@ -117,16 +117,30 @@ export function ChannelsSection() {
   );
 }
 
+const CRM_TYPE_LABELS: Record<string, string> = {
+  generic_http: "Generic REST CRM (orders with a payment link)",
+  voice_assistant: "Voice assistant database (appointments)",
+};
+
 export function CrmSection() {
   const { data, error, setError } = useLoad<Schemas["CrmConnectionOut"]>("/admin/api/crm-connection");
-  const [form, setForm] = useState({ base_url: "", client_id: "", client_secret: "", webhook_secret: "" });
+  const [form, setForm] = useState({
+    base_url: "", client_id: "", client_secret: "", webhook_secret: "",
+    crm_type: "generic_http", api_url: "", business: "", api_key: "",
+  });
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    if (data) setForm((f) => ({ ...f, base_url: data.base_url, client_id: data.client_id }));
+    if (data) {
+      setForm((f) => ({
+        ...f, base_url: data.base_url, client_id: data.client_id, crm_type: data.crm_type,
+        api_url: data.api_url ?? "", business: data.business ?? "",
+      }));
+    }
   }, [data]);
 
   if (!data) return error ? <p className="error">{error}</p> : <p>Loading…</p>;
+  const voice = form.crm_type === "voice_assistant";
   return (
     <form
       className="card"
@@ -138,15 +152,55 @@ export function CrmSection() {
             client_id: form.client_id,
             client_secret: form.client_secret || null,
             webhook_secret: form.webhook_secret || null,
+            crm_type: form.crm_type,
+            api_url: voice ? form.api_url || null : null,
+            business: voice ? form.business || null : null,
+            api_key: voice ? form.api_key || null : null,
           });
           setSaved(true);
-          setForm({ ...form, client_secret: "", webhook_secret: "" });
+          setError("");
+          setForm({ ...form, client_secret: "", webhook_secret: "", api_key: "" });
         } catch (err) {
           setError(errorText(err));
         }
       }}
     >
-      <h2>CRM connection (OAuth)</h2>
+      <h2>CRM connection</h2>
+      <label>
+        CRM type (where the orders go)
+        <select value={form.crm_type} onChange={(e) => setForm({ ...form, crm_type: e.target.value })}>
+          {data.crm_types.map((t) => (
+            <option key={t} value={t}>{CRM_TYPE_LABELS[t] ?? t}</option>
+          ))}
+        </select>
+      </label>
+      {!data.crm_types.includes(data.crm_type) && (
+        <p className="error">
+          The saved CRM type "{data.crm_type}" is unknown: the bot cannot work with orders. Choose a type and save.
+        </p>
+      )}
+      {voice && (
+        <div className="grid">
+          <label>
+            crm-api function URL
+            <input
+              value={form.api_url}
+              placeholder="https://<project>.supabase.co/functions/v1/crm-api"
+              onChange={(e) => setForm({ ...form, api_url: e.target.value })}
+            />
+          </label>
+          <label>
+            Business id on the voice assistant desk
+            <input value={form.business} placeholder="dental" onChange={(e) => setForm({ ...form, business: e.target.value })} />
+          </label>
+          <label>
+            API key (CRM_API_KEY) {data.has_api_key && <span className="muted">(set; empty keeps it)</span>}
+            <input type="password" value={form.api_key} onChange={(e) => setForm({ ...form, api_key: e.target.value })} />
+          </label>
+        </div>
+      )}
+      <h3>{voice ? "Login (OAuth CRM)" : "OAuth"}</h3>
+      {voice && <p className="muted">The admins and operators log in through this OAuth CRM. The orders go to the voice assistant.</p>}
       <div className="grid">
         <label>
           CRM base URL
@@ -160,14 +214,20 @@ export function CrmSection() {
           OAuth client secret {data.has_client_secret && <span className="muted">(set; empty keeps it)</span>}
           <input type="password" value={form.client_secret} onChange={(e) => setForm({ ...form, client_secret: e.target.value })} />
         </label>
-        <label>
-          Webhook secret {data.has_webhook_secret && <span className="muted">(set; empty keeps it)</span>}
-          <input type="password" value={form.webhook_secret} onChange={(e) => setForm({ ...form, webhook_secret: e.target.value })} />
-        </label>
+        {!voice && (
+          <label>
+            Webhook secret {data.has_webhook_secret && <span className="muted">(set; empty keeps it)</span>}
+            <input type="password" value={form.webhook_secret} onChange={(e) => setForm({ ...form, webhook_secret: e.target.value })} />
+          </label>
+        )}
       </div>
-      <p>
-        Order status webhook URL for the CRM: <code className="wrap">{data.webhook_url}</code>
-      </p>
+      {voice ? (
+        <p className="muted">Appointment statuses come from the status check: no webhook is necessary.</p>
+      ) : (
+        <p>
+          Order status webhook URL for the CRM: <code className="wrap">{data.webhook_url}</code>
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
       {saved && <p className="ok">Saved.</p>}
       <button type="submit">Save connection</button>

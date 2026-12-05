@@ -70,6 +70,13 @@ class Tenant(Base):
     crm_client_id: Mapped[str] = mapped_column(String(200))
     crm_client_secret_enc: Mapped[str] = mapped_column(Text)
     crm_webhook_secret_enc: Mapped[str | None] = mapped_column(Text)
+    # CrmType value. An unknown value stops the CRM adapter with a clear error (factory.py).
+    crm_type: Mapped[str] = mapped_column(
+        String(40), default="generic_http", server_default="generic_http"
+    )
+    # Settings of the CRM type, for example {"api_url": ..., "business": ...} (voice_assistant).
+    crm_options: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    crm_api_key_enc: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
 
     @property

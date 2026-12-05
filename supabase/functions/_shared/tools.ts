@@ -146,8 +146,9 @@ async function coverageTask(business: string, appt: any) {
   });
 }
 
-export async function bookSlot(args: any, callId: string | null, byAdmin = false) {
-  const { business, config, schedule, now } = await context(await callBusiness(callId));
+// business: set when there is no call (bookings from another system through the crm-api function).
+export async function bookSlot(args: any, callId: string | null, byAdmin = false, forBusiness?: string) {
+  const { business, config, schedule, now } = await context(forBusiness ?? await callBusiness(callId));
   // Copilot mode: the AI takes a message when the administrator did not answer; it does not book.
   if (!byAdmin && (await loadSettings(business)).operation_mode === "copilot") {
     return { error: "Copilot mode: do not book. Take a message (name, phone, reason) and call create_task with type callback." };

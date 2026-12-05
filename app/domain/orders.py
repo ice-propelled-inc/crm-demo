@@ -12,6 +12,7 @@ PENDING_MESSAGE_MIN_RETENTION = timedelta(days=30)
 
 class OrderAction(StrEnum):
     CREATE = "create_order"
+    BOOK = "book_appointment"  # a CRM that books appointments (CRMAdapter.supports_booking)
     CANCEL = "cancel_order"
 
 

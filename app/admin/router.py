@@ -25,7 +25,7 @@ from app.db.models import (
     User,
 )
 from app.db.session import get_session
-from app.domain.types import ChannelKind, CommunicationType, Role
+from app.domain.types import ChannelKind, CommunicationType, CrmType, Role
 from app.runtime import Deps, channel_credentials, get_deps
 from app.security import encrypt
 from app.tenant_settings import TONE_PRESETS, TenantSettings, latest_config
@@ -552,6 +552,12 @@ class CrmConnectionIn(BaseModel):
     client_id: str = Field(min_length=1)
     client_secret: str | None = None
     webhook_secret: str | None = None
+    # Where the orders go. The OAuth fields above stay for the user login with every type.
+    crm_type: CrmType = CrmType.GENERIC_HTTP
+    # voice_assistant: the crm-api function URL, the business id and the API key (CRM_API_KEY).
+    api_url: str | None = Field(default=None, pattern=r"^https?://")
+    business: str | None = Field(default=None, pattern=r"^[a-z0-9_-]{1,32}$")
+    api_key: str | None = None
 
 
 class CrmConnectionOut(BaseModel):
@@ -560,6 +566,11 @@ class CrmConnectionOut(BaseModel):
     has_client_secret: bool
     has_webhook_secret: bool
     webhook_url: str
+    crm_type: str
+    crm_types: list[str]
+    api_url: str | None
+    business: str | None
+    has_api_key: bool
 
 
 @router.get("/crm-connection")
@@ -569,12 +580,18 @@ async def get_crm_connection(user: Admin, session: Session, deps: DepsDep) -> Cr
 
 
 def _crm_out(deps: Deps, tenant: Tenant) -> CrmConnectionOut:
+    options = tenant.crm_options or {}
     return CrmConnectionOut(
         base_url=tenant.crm_base_url,
         client_id=tenant.crm_client_id,
         has_client_secret=bool(tenant.crm_client_secret_enc),
         has_webhook_secret=bool(tenant.crm_webhook_secret_enc),
         webhook_url=f"{deps.settings.public_base_url.rstrip('/')}/webhooks/crm/{tenant.id}",
+        crm_type=tenant.crm_type,
+        crm_types=[t.value for t in CrmType],
+        api_url=options.get("api_url"),
+        business=options.get("business"),
+        has_api_key=bool(tenant.crm_api_key_enc),
     )
 
 
@@ -583,6 +600,19 @@ async def put_crm_connection(
     body: CrmConnectionIn, user: Admin, session: Session, deps: DepsDep
 ) -> CrmConnectionOut:
     tenant = await session.get_one(Tenant, user.tenant_id)
+    if body.crm_type is CrmType.VOICE_ASSISTANT:
+        missing = [k for k in ("api_url", "business") if not getattr(body, k)]
+        if not body.api_key and not tenant.crm_api_key_enc:
+            missing.append("api_key")
+        if missing:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                f"CRM type voice_assistant needs: {', '.join(missing)}",
+            )
+        tenant.crm_options = {"api_url": body.api_url, "business": body.business}
+        if body.api_key:
+            tenant.crm_api_key_enc = encrypt(body.api_key)
+    tenant.crm_type = body.crm_type.value
     tenant.crm_base_url = body.base_url
     tenant.crm_client_id = body.client_id
     if body.client_secret:
