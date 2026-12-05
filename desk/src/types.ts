@@ -1,0 +1,195 @@
+/* Data shapes of the crm-demo backend (supabase/migrations) and of the business seed files. */
+import type { TKey } from '@/i18n';
+
+export type Speaker = 'ai' | 'caller' | 'admin' | 'system';
+export type CallMode = 'ringing' | 'ai' | 'admin' | 'transferring';
+export type CallStatus = 'ringing' | 'active' | 'ended';
+export type Channel = 'phone' | 'chat';
+export type OperationMode = 'copilot' | 'overflow' | 'autonomous';
+export type Availability = 'available' | 'busy' | 'offline';
+export type DataMode = 'live' | 'demo';
+
+export interface Call {
+  id: string;
+  phone?: string | null;
+  channel?: Channel;
+  started_at: string;
+  ended_at?: string | null;
+  status: CallStatus;
+  mode: CallMode;
+  outcome?: string | null;
+  handoff_reason?: string | null;
+  recording_url?: string | null;
+  admin_recording_url?: string | null;
+  twilio_call_sid?: string | null;
+  business?: string;
+}
+
+export interface Message {
+  id?: number | string;
+  call_id: string;
+  speaker: Speaker;
+  text: string;
+  created_at: string;
+}
+
+export interface Suggestions {
+  next_question?: string;
+  kb_answer?: string;
+  handoff_warning?: string;
+}
+
+export interface CallState {
+  call_id: string;
+  stage?: string | null;
+  script_step?: string | null;
+  fields: Record<string, string>;
+  handoff_reason?: string | null;
+  suggestions: Suggestions;
+  visitedStages: string[];
+  visitedSteps: string[];
+  updated_at?: string;
+}
+
+export interface Appointment {
+  id: string;
+  call_id?: string | null;
+  doctor_id?: string | null;
+  service_id?: string | null;
+  start?: string | null;
+  end?: string | null;
+  name?: string | null;
+  phone?: string | null;
+  status: string;
+  created_at?: string;
+  [k: string]: unknown;
+}
+
+export interface Task {
+  id: string;
+  type: string;
+  status: string;
+  name?: string | null;
+  phone?: string | null;
+  reason?: string | null;
+  call_id?: string | null;
+  appointment_id?: string | null;
+  due_at?: string | null;
+  created_at?: string;
+}
+
+export interface NotificationRow {
+  id?: number | string;
+  appointment_id?: string | null;
+  event: string;
+  channel: string;
+  recipient?: string | null;
+  text: string;
+  status: string;
+  error?: string | null;
+  created_at: string;
+}
+
+export interface NotifEvent { enabled: boolean; template: string; hours_before?: number }
+export interface NotificationSettings { channel: string; channels?: string[]; events: Record<string, NotifEvent> }
+
+export interface Settings {
+  operation_mode: OperationMode;
+  admin_availability: Availability;
+  notifications: NotificationSettings;
+}
+
+/* ---------- agent-config.json ---------- */
+
+export interface Service {
+  id: string; name: string; urgent?: boolean; price_min: number; price_max: number;
+  price_note?: string; duration_min: number; speciality: string;
+}
+export interface Field { id: string; label: string; required?: boolean; note?: string; values?: string[] }
+export interface Stage { id: string; label: string }
+export interface ScriptStep { step: string; stage: string; say?: string; chat_say?: string; goal?: string; collects?: string[]; when?: string }
+export interface Trigger { id: string; description: string; urgent?: boolean }
+export interface BusinessInfo {
+  name: string; timezone: string; currency: string; admin_ring_timeout_sec: number;
+  chat_timeout_sec?: number; address?: string; language?: string; [k: string]: unknown;
+}
+export interface ModeInfo { id: OperationMode; label: string; call?: string; chat?: string }
+
+export interface AgentConfig {
+  version?: number;
+  labels?: Record<string, string>;
+  clinic: BusinessInfo;
+  business?: BusinessInfo;
+  settings?: {
+    operation_mode?: OperationMode; operation_modes?: ModeInfo[];
+    admin_availability?: Availability; notifications?: NotificationSettings;
+  };
+  knowledge_base: { faq: { q: string; a: string }[]; files?: unknown[] };
+  services: Service[];
+  appointment_fields: Field[];
+  appointment_statuses: { id: string; label: string; meaning?: string }[];
+  task_types?: { id: string; label: string; created_when?: string }[];
+  task_statuses?: { id: string; label: string; set_by?: string }[];
+  funnel_stages: Stage[];
+  script: ScriptStep[];
+  rules: Record<string, string | string[]>;
+  handoff: {
+    triggers: Trigger[]; say_before_transfer: string;
+    admin_no_answer: { say: string; [k: string]: unknown }; [k: string]: unknown;
+  };
+  speech_to_text?: { provider?: string; model: string; language: string; keyterms: string[] };
+  [k: string]: unknown;
+}
+
+/* ---------- schedule.json ---------- */
+
+export type Hours = [string, string];
+export interface Resource {
+  id: string; name: string; speciality: string; speciality_label?: string; idOptCols?: number[];
+  shift_cycle?: { start: string; on: number; off: number };
+  working_hours: Record<string, Hours>;
+  busy?: { days: string[]; from: string; to: string; label: string }[];
+  [k: string]: unknown;
+}
+export interface Schedule {
+  version?: number; timezone?: string; slot_step_min: number; booking_horizon_days?: number;
+  clinic_hours: Record<string, Hours | null>;
+  business_hours?: Record<string, Hours | null>;
+  columns?: { idOptCol: number; name: string }[];
+  doctors: Resource[];
+  resources?: Resource[];
+  travel_buffer_min?: number;
+  shift_note?: string;
+  [k: string]: unknown;
+}
+
+export interface BusinessEntry { id: string; label: string; label_ru?: string; icon?: string; path: string; replay?: boolean }
+
+/* ---------- replay.json (scripted demo scenarios) ---------- */
+
+export interface ReplayScenario {
+  id: string; label: string; label_ru?: string; phone?: string; channel?: Channel;
+  needs?: Partial<Pick<Settings, 'operation_mode' | 'admin_availability'>>;
+  steps: Record<string, any>[];
+}
+export interface ReplayFile { version?: number; scenarios: ReplayScenario[] }
+
+/* ---------- UI ---------- */
+
+export interface Incoming {
+  phone?: string | null;
+  label: string;
+  ringUntil: number | null;
+  timeoutText?: string;
+  canAnswer: boolean;
+  transfer?: boolean;
+  callId?: string | null;
+  sameDevice?: boolean;
+  onAnswer?: () => void;
+  onDecline?: () => void;
+}
+
+/** A status chip. `text` and `hint` are message keys, shown in the current language; `detail` (a backend message) as is. */
+export interface StatusBadge {
+  text: TKey; vars?: Record<string, string | number>; tone: 'green' | 'amber' | 'red' | 'gray' | 'violet'; hint?: TKey; detail?: string;
+}

@@ -1,0 +1,39 @@
+{
+  "name": "virtual-manager-desk",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Interactive call & chat desk for the AI virtual manager (crm-demo backend): CRM desk and caller in one interface",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/sync-data.mjs && vite",
+    "build": "node scripts/sync-data.mjs && tsc --noEmit -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "sync-data": "node scripts/sync-data.mjs",
+    "publish": "npm run build && node scripts/publish.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.0",
+    "@supabase/supabase-js": "2.119.0",
+    "clsx": "2.1.1",
+    "lucide-react": "1.74.0",
+    "motion": "14.14.0",
+    "qrcode": "1.5.4",
+    "radix-ui": "1.8.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sonner": "2.0.8",
+    "tailwind-merge": "3.7.0",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/qrcode": "1.5.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
+  }
+}

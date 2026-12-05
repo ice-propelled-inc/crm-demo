@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0f17" />
+    <title>Virtual Manager · Call Desk</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <!-- Runtime configuration (Supabase, Vapi, softphone). Edit public/config.js without rebuilding. -->
+    <script src="./config.js"></script>
+    <script>
+      // Apply the saved theme before the first paint (no white flash in dark mode).
+      try {
+        var t = localStorage.getItem('vm.theme');
+        if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+      } catch (e) { /* storage unavailable */ }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

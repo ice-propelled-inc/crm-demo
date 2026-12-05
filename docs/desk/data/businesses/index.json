@@ -1,0 +1,7 @@
+[
+  { "id": "dental", "label": "Dental clinic", "label_ru": "Стоматология", "icon": "tooth", "path": "data/businesses/dental" },
+  { "id": "sushi", "label": "Sushi restaurant", "label_ru": "Суши-ресторан", "icon": "utensils", "path": "data/businesses/sushi", "replay": true },
+  { "id": "plumber", "label": "Plumber (1 technician)", "label_ru": "Сантехник (1 мастер)", "icon": "wrench", "path": "data/businesses/plumber", "replay": true },
+  { "id": "locksmith", "label": "Locksmith (3 technicians)", "label_ru": "Слесарь-замочник (3 мастера)", "icon": "key", "path": "data/businesses/locksmith", "replay": true },
+  { "id": "autorepair", "label": "Car repair (4 mechanics, 2 bays)", "label_ru": "Автосервис (4 механика, 2 бокса)", "icon": "car", "path": "data/businesses/autorepair", "replay": true }
+]

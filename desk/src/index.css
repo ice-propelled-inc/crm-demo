@@ -1,0 +1,123 @@
+@import "tailwindcss" source("../src"); /* scan only the app sources, not dist/ or node_modules */
+@import "@fontsource-variable/inter";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Semantic colors switch with the theme; the rest of the palette is Tailwind's. */
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-fg: var(--brand-fg);
+}
+
+:root {
+  color-scheme: light;
+  --bg: #f3f4f7;
+  --surface: #ffffff;
+  --surface-2: #f7f8fa;
+  --surface-3: #eef0f4;
+  --line: #e3e6ec;
+  --line-strong: #cfd4dc;
+  --fg: #0e1420;
+  --fg-2: #2b3443;
+  --muted: #687385;
+  --brand: #0d9488;
+  --brand-fg: #ffffff;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 1px rgb(15 23 42 / 0.03);
+  --shadow-pop: 0 12px 32px -8px rgb(15 23 42 / 0.18), 0 4px 10px -4px rgb(15 23 42 / 0.1);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: #080a0f;
+  --surface: #10141b;
+  --surface-2: #151a23;
+  --surface-3: #1b212c;
+  --line: #222935;
+  --line-strong: #323b4a;
+  --fg: #e8ebf0;
+  --fg-2: #c3c9d3;
+  --muted: #8a93a3;
+  --brand: #2dd4bf;
+  --brand-fg: #042f2c;
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.02);
+  --shadow-pop: 0 18px 40px -10px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01", "ss03";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+::selection { background: color-mix(in oklab, var(--brand) 25%, transparent); }
+
+.shadow-card { box-shadow: var(--shadow-card); }
+.shadow-pop { box-shadow: var(--shadow-pop); }
+
+/* Tabular digits for timers and counters. */
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* Pulsing ring for live states. */
+@keyframes vm-ping { 75%, 100% { transform: scale(2.2); opacity: 0; } }
+.vm-ping { animation: vm-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite; }
+
+@keyframes vm-ring {
+  0%, 100% { transform: rotate(0); }
+  10%, 30% { transform: rotate(-14deg); }
+  20%, 40% { transform: rotate(14deg); }
+  50% { transform: rotate(0); }
+}
+.vm-ring { animation: vm-ring 1.2s ease-in-out infinite; transform-origin: 50% 50%; }
+
+/* Expanding halo around a ringing avatar. */
+@keyframes vm-halo { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(1.8); opacity: 0; } }
+.vm-halo { animation: vm-halo 1.8s cubic-bezier(0.2, 0.6, 0.4, 1) infinite; }
+
+@keyframes vm-bar { 0%, 100% { transform: scaleY(0.25); } 50% { transform: scaleY(1); } }
+.vm-bar { animation: vm-bar 1s ease-in-out infinite; transform-origin: 50% 50%; }
+
+@keyframes vm-dots { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+.vm-dot { animation: vm-dots 1.2s infinite ease-in-out; }
+
+@keyframes vm-shimmer { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+.vm-skeleton {
+  background: linear-gradient(90deg, var(--surface-3) 25%, var(--surface-2) 50%, var(--surface-3) 75%);
+  background-size: 200% 100%;
+  animation: vm-shimmer 1.4s linear infinite;
+}
+
+/* Diagonal hatching for busy blocks in the schedule. */
+.vm-stripes { background-image: repeating-linear-gradient(135deg, rgb(139 92 246 / 0.14) 0 5px, transparent 5px 11px); }
+
+/* Brand gradient used for the logo and the AI accents. */
+.vm-gradient { background-image: linear-gradient(135deg, #14b8a6 0%, #6366f1 55%, #a855f7 100%); }
+.vm-gradient-text {
+  background-image: linear-gradient(135deg, #0d9488 0%, #6366f1 60%, #9333ea 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.dark .vm-gradient-text { background-image: linear-gradient(135deg, #2dd4bf 0%, #818cf8 60%, #c084fc 100%); }
+
+/* Native form controls in the theme. */
+input, select, textarea { font: inherit; color: inherit; }
+input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.6; }
+.dark input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .vm-ping, .vm-ring, .vm-halo, .vm-bar, .vm-dot, .vm-skeleton { animation: none; }
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+release/
+*.zip
+.claude/
+# Copied from ../docs by scripts/sync-data.mjs
+public/data/businesses/*/agent-config.json
+public/data/businesses/*/schedule.json

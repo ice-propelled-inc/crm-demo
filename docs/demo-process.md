@@ -309,7 +309,7 @@ Preparation:
 | Notifications | Twilio SMS, email provider | Sends patient notifications when turned on |
 | Backend | Supabase Edge Functions | Call routing, Vapi events, tool calls, chat, the UC2 observer LLM, notifications, temporary Deepgram keys, rebuilding and pushing the agent prompt |
 | Storage and push | Supabase Postgres + Realtime | Stores clinic data, settings, calls, chats, transcripts, call state, bookings and tasks; pushes changes to the page |
-| Administrator web page | GitHub Pages (static HTML) + `supabase-js` | Shows schedule, appointments, live page, recordings, transcripts and tasks; edits settings and clinic data |
+| Administrator web page | GitHub Pages: `docs/desk/` (new desk, built from `desk/`) and the old pages in `docs/`, `docs/crm-demo-local/` + `supabase-js` | Shows schedule, appointments, live page, recordings, transcripts and tasks; edits settings and clinic data |
 | Seed data | `schedule.json`, `agent-config.json` in the repo | Load the first clinic data into the database. After that the database is the single source |
 
 Secrets (Vapi, Twilio, Deepgram, LLM, email keys) are kept only in Supabase Edge Functions. The page signs in the
@@ -398,3 +398,20 @@ code unchanged; only `config.js` and the secrets (`FUNCTIONS_PUBLIC_URL`, `PAGES
 
 Vapi, Twilio, Gemini and Deepgram stay external; after the move, redeploy the Vapi assistants and update the Twilio
 webhook URLs to the new domain.
+
+### 10.6 Operator desk (new design)
+
+The new operator desk replaces the old pages after it is accepted. It is one page: a menu on the left, the screen in the
+center and the client phone (call, chat, demo scenarios) on the right. The interface is in Russian and English.
+
+- Source: `desk/` (Vite, React, TypeScript, Tailwind). The build is committed to `docs/desk/`, because GitHub Pages only
+  serves static files.
+- Build and publish: in `desk/` run `npm ci` once, then `npm run publish`. Node.js 20.19+ or 22.12+ is necessary.
+- Seed data: `agent-config.json` and `schedule.json` are copied at build time from `docs/` (dental) and
+  `docs/crm-demo-local/businesses/<id>/`. These files stay the single source, because the backend reads them too.
+  The desk keeps its own `index.json` (Russian labels, icons) and `replay.json` (demo scenarios).
+- Settings: `docs/desk/config.js` (the same keys as the old `config.js`). It can be changed without a new build.
+- Modes: Live (real data, calls and chats) and Demo (scripted scenarios in the browser, no backend). Use the switch in the
+  top bar or the link parameter `?mode=demo`.
+- When it opens in Live, the desk points the Vapi phone line at its business and registers the administrator softphone,
+  the same as the old page. Keep only one desk open in Live. Open a second desk with `?mode=demo`.

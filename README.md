@@ -360,6 +360,7 @@ If the containers cannot connect to Ollama, set the Windows environment variable
 - The logs are in JSON format. Measure these items for each conversation: response latency, LLM tokens and cost, handoff rate, and the number of correct and failed orders.
 - Make backups of Postgres. It keeps the conversations, the agent memory and the configuration.
 - Server location (decision 2026-12-02): a VPS in Toronto. The callers, the operators and their personal data are in Canada (PIPEDA). The external APIs (Twilio, Vapi, Deepgram) run in the US; Toronto is about 15–20 ms from US East, which is small next to the LLM and voice times. Use US East (Ashburn) only if data residency does not matter. Details for the call demo: `docs/demo-process.md`, section 10.5.
+- Call demo operator desk (new design): the source is in `desk/` (Vite, React, TypeScript). `npm run publish` in `desk/` builds it and copies the build to `docs/desk/` (GitHub Pages). The old pages in `docs/` and `docs/crm-demo-local/` stay until the new desk is accepted. Details: `docs/demo-process.md`, section 10.6.
 
 ---
 

@@ -1,0 +1,168 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Toaster } from 'sonner';
+import { AudioLines, RotateCcw, Smartphone, TriangleAlert } from 'lucide-react';
+import { useApp } from '@/store/app';
+import { useUi, WIDE_QUERY } from '@/store/ui';
+import { initApp } from '@/store/actions';
+import { useI18n } from '@/i18n';
+import { useMedia, usePhoneOpen } from '@/hooks';
+import { currentView, useRoute, type View } from '@/lib/router';
+import { Button, TipProvider } from '@/components/ui';
+import { Sidebar } from '@/components/layout/Sidebar';
+import { Topbar } from '@/components/layout/Topbar';
+import { IncomingCall } from '@/components/layout/IncomingCall';
+import { PinDialog, QrDialog } from '@/components/layout/Dialogs';
+import { Drawer } from '@/components/layout/Drawer';
+import { PhoneDock } from '@/components/phone/PhoneDock';
+import { Overview } from '@/views/Overview';
+import { LiveView } from '@/views/Live';
+import { Conversations } from '@/views/Conversations';
+import { Tasks } from '@/views/Tasks';
+import { Appointments } from '@/views/Appointments';
+import { ScheduleView } from '@/views/Schedule';
+import { Assistant } from '@/views/Assistant';
+import { BusinessData } from '@/views/BusinessData';
+import { PhonePage } from '@/views/PhonePage';
+
+// The customer phone page (#/phone, caller.html, chat.html) runs without the desk engines.
+const STANDALONE = currentView() === 'phone';
+let started = false;
+
+function ViewSwitch({ view }: { view: View }) {
+  switch (view) {
+    case 'live': return <LiveView />;
+    case 'conversations': return <Conversations />;
+    case 'tasks': return <Tasks />;
+    case 'appointments': return <Appointments />;
+    case 'schedule': return <ScheduleView />;
+    case 'assistant': return <Assistant />;
+    case 'data': return <BusinessData />;
+    default: return <Overview />;
+  }
+}
+
+function Splash({ error }: { error?: string | null }) {
+  const { t } = useI18n();
+  return (
+    <div className="grid h-dvh place-items-center bg-bg px-6">
+      <div className="flex flex-col items-center gap-4 text-center">
+        <span className="grid size-14 place-items-center rounded-2xl vm-gradient text-white shadow-lg">
+          <AudioLines className={error ? 'size-7' : 'size-7 animate-pulse'} />
+        </span>
+        <div>
+          <div className="text-lg font-semibold tracking-tight text-fg">{t('app.name')}</div>
+          <div className="text-[13px] text-muted">{error ? '' : t('common.loading')}</div>
+        </div>
+        {error && (
+          <div className="flex max-w-sm flex-col items-center gap-3">
+            <div className="flex items-start gap-2 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-left text-[13px] text-rose-700 dark:text-rose-300">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" />{t('toast.loadFailed', { e: error })}
+            </div>
+            <Button onClick={() => location.reload()}><RotateCcw />{t('common.retry')}</Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Desk() {
+  const { t } = useI18n();
+  const { view } = useRoute();
+  const [menu, setMenu] = useState(false);
+  const wide = useMedia(WIDE_QUERY);
+  const phoneOpen = usePhoneOpen();
+  const setPhoneOpen = useUi(s => s.setPhoneOpen);
+  const closePhone = useCallback(() => setPhoneOpen(false), [setPhoneOpen]);
+  const closeMenu = useCallback(() => setMenu(false), []);
+  // Leaving the narrow layout closes its sheet, so it does not come back open on the next narrow width.
+  useEffect(() => { if (wide) useUi.setState({ sheetOpen: false }); }, [wide]);
+
+  return (
+    <div className="flex h-dvh overflow-hidden bg-bg">
+      <aside className="hidden w-[252px] shrink-0 border-r border-line bg-surface-2/70 lg:block">
+        <Sidebar />
+      </aside>
+      <Drawer open={menu} onClose={closeMenu} side="left" label={t('nav.menu')} className="w-[min(288px,86vw)]">
+        <Sidebar onNavigate={closeMenu} />
+      </Drawer>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Topbar onMenu={() => setMenu(true)} />
+        <main className="@container min-h-0 flex-1 overflow-y-auto" id="main">
+          <motion.div
+            key={view}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className="mx-auto w-full max-w-[1480px] px-4 pt-5 pb-24 sm:px-6 lg:pt-6"
+          >
+            <ViewSwitch view={view} />
+          </motion.div>
+        </main>
+      </div>
+
+      {wide ? (
+        <AnimatePresence initial={false}>
+          {phoneOpen && (
+            <motion.aside
+              key="dock"
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: 400, opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ type: 'spring', bounce: 0, duration: 0.4 }}
+              className="shrink-0 overflow-hidden border-l border-line bg-surface-2/70"
+            >
+              <div className="h-full w-[400px]"><PhoneDock onClose={closePhone} /></div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
+      ) : (
+        <Drawer open={phoneOpen} onClose={closePhone} side="right" label={t('phone.title')} className="w-[min(420px,100vw)]">
+          <PhoneDock onClose={closePhone} />
+        </Drawer>
+      )}
+
+      <AnimatePresence>
+        {!phoneOpen && (
+          <motion.button
+            key="fab"
+            type="button"
+            onClick={() => setPhoneOpen(true)}
+            initial={{ opacity: 0, scale: 0.9, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: 8 }}
+            className="fixed right-5 bottom-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] z-40 flex h-12 items-center gap-2 rounded-full bg-fg pr-5 pl-4 text-[13.5px] font-semibold text-bg shadow-pop transition hover:opacity-90 dark:bg-white dark:text-zinc-900"
+          >
+            <Smartphone className="size-[18px]" />{t('phone.title')}
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      <IncomingCall />
+    </div>
+  );
+}
+
+export function App() {
+  const ready = useApp(s => s.ready);
+  const loadError = useApp(s => s.loadError);
+  const theme = useUi(s => s.theme);
+  const { view } = useRoute();
+
+  useEffect(() => {
+    if (started) return;
+    started = true;
+    initApp({ standalone: STANDALONE });
+  }, []);
+
+  return (
+    <TipProvider delayDuration={250}>
+      {!ready ? <Splash error={loadError} /> : STANDALONE || view === 'phone' ? <PhonePage /> : <Desk />}
+      <PinDialog />
+      <QrDialog />
+      <Toaster theme={theme} position="bottom-center" richColors closeButton toastOptions={{ className: 'font-sans' }} />
+    </TipProvider>
+  );
+}
