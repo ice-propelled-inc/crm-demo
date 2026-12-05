@@ -1,0 +1,65 @@
+# Added on top of the official Supabase docker-compose.yml (copied into deploy/stack/ by install.sh).
+# Needs Docker Compose 2.24.4+ for the !override tag.
+
+services:
+  # HTTPS for the site and the API on one domain; certificates come from Let's Encrypt automatically.
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv/site:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - kong
+
+  # Kong (API gateway and Studio) is reachable only through Caddy or an SSH tunnel.
+  kong:
+    ports: !override
+      - "127.0.0.1:${KONG_HTTP_PORT}:8000"
+
+  # The pooler port is not needed from outside.
+  supavisor:
+    ports: !override
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
+      - "127.0.0.1:${POOLER_PROXY_PORT_TRANSACTION}:6543"
+
+  # Edge Functions of the project: secrets for the providers.
+  functions:
+    environment:
+      # Public address, so signed Storage URLs (recordings) open in the browser.
+      SUPABASE_URL: https://${DOMAIN}
+      FUNCTIONS_NO_JWT: twilio-voice,vapi-webhook,telnyx-voice
+      FUNCTIONS_PUBLIC_URL: https://${DOMAIN}/functions/v1
+      PAGES_BASE_URL: https://${DOMAIN}/
+      BUSINESSES_PATH: ${BUSINESSES_PATH}
+      ADMIN_PIN: ${ADMIN_PIN}
+      LLM_API_KEY: ${LLM_API_KEY}
+      LLM_BASE_URL: ${LLM_BASE_URL}
+      LLM_MODEL: ${LLM_MODEL}
+      VAPI_API_KEY: ${VAPI_API_KEY}
+      VAPI_SECRET: ${VAPI_SECRET}
+      VAPI_SIP_URI: ${VAPI_SIP_URI}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN}
+      TWILIO_API_KEY_SID: ${TWILIO_API_KEY_SID}
+      TWILIO_API_KEY_SECRET: ${TWILIO_API_KEY_SECRET}
+      TWILIO_SMS_FROM: ${TWILIO_SMS_FROM}
+      TELNYX_API_KEY: ${TELNYX_API_KEY}
+      TELNYX_PUBLIC_KEY: ${TELNYX_PUBLIC_KEY}
+      TELNYX_CREDENTIAL_ID: ${TELNYX_CREDENTIAL_ID}
+      TELNYX_SIP_USERNAME: ${TELNYX_SIP_USERNAME}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      EMAIL_FROM: ${EMAIL_FROM}
+
+volumes:
+  caddy-data:
+  caddy-config:

@@ -32,3 +32,8 @@ Thumbs.db
 
 # Supabase CLI local state
 supabase/.temp/
+
+# VPS install (deploy/): generated stack, secrets and backups stay on the server
+deploy/stack/
+deploy/.supabase-src/
+deploy/backups/

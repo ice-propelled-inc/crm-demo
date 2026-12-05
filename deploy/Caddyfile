@@ -1,0 +1,15 @@
+{$DOMAIN} {
+	encode gzip
+
+	# Supabase API through Kong (REST, Realtime websockets, Storage, Edge Functions)
+	@api path /rest/* /auth/* /realtime/* /storage/* /functions/* /graphql/*
+	handle @api {
+		reverse_proxy kong:8000
+	}
+
+	# Static pages (copy of docs/ with config.js pointing here)
+	handle {
+		root * /srv/site
+		file_server
+	}
+}
