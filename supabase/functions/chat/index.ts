@@ -8,6 +8,7 @@
 //   end     { call_id }
 import { canHandOff, CORS, db, firstResponder, json, loadConfig, loadConfigForCall, loadSettings, normBiz, systemMessage } from "../_shared/common.ts";
 import { agentPrompt, llmTools } from "../_shared/prompt.ts";
+import { harnessFor } from "../_shared/harness.ts";
 import { askLlm, observe } from "../_shared/observer.ts";
 import { callbackTask, ensureDraft, runTool } from "../_shared/tools.ts";
 import { nowInTz } from "../_shared/schedule.ts";
@@ -37,10 +38,11 @@ async function aiTurn(callId: string) {
   const business = normBiz(call?.business);
   const { config, schedule } = await loadConfig(business);
   const now = nowInTz(config.clinic.timezone);
+  const harness = await harnessFor(config);
   const { data: msgs } = await db.from("call_messages").select("speaker,text").eq("call_id", callId)
     .neq("speaker", "system").order("created_at").limit(60);
   const messages: any[] = [
-    { role: "system", content: agentPrompt(config, schedule, "chat", `${now.weekday}, ${now.date}`) },
+    { role: "system", content: agentPrompt(config, schedule, "chat", harness, `${now.weekday}, ${now.date}`) },
     ...(msgs || []).map((m: any) => m.speaker === "caller"
       ? { role: "user", content: m.text }
       : { role: "assistant", content: m.speaker === "admin" ? `(Administrator) ${m.text}` : m.text }),
@@ -48,7 +50,10 @@ async function aiTurn(callId: string) {
   if (!msgs?.length) messages.push({ role: "user", content: "(The visitor opened the chat.)" });
 
   for (let round = 0; round < 6; round++) {
-    const msg = await askLlm(messages, { tools: llmTools(config, "chat"), temperature: 0.3 });
+    const msg = await askLlm(messages, {
+      tools: llmTools(config, "chat"), temperature: harness.chat.temperature,
+      ...(harness.chat.model ? { model: harness.chat.model } : {}),
+    });
     const calls = msg.tool_calls || [];
     if (!calls.length) {
       if (msg.content) await db.from("call_messages").insert({ call_id: callId, speaker: "ai", text: msg.content });

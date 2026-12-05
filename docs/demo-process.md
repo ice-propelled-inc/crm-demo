@@ -371,6 +371,11 @@ When the administrator saves a change, an Edge Function rebuilds the prompts and
 speech-to-text settings to Vapi through its API. The same speech-to-text settings are used for the Deepgram stream in
 UC2, so transcripts have the same quality in all use-cases.
 
+The agent harness is the part of the prompts and of the phone assistant that all businesses share: general rules,
+speech style for the phone and the chat, interruptions and silence handling, model, voice and temperature. It is stored
+in the `agent_harness` table (row `default`) over the defaults in `supabase/functions/_shared/harness.ts`. A business can
+override any part of it in `config.harness`. Saving the shared harness pushes every business to Vapi.
+
 ### 10.5 Self-hosting on a VPS (instead of GitHub Pages and Supabase)
 
 **Location decision (2026-12-02): a VPS in Toronto.** Fallback: US East (Ashburn / Northern Virginia).
@@ -415,3 +420,28 @@ center and the client phone (call, chat, demo scenarios) on the right. The inter
   top bar or the link parameter `?mode=demo`.
 - When it opens in Live, the desk points the Vapi phone line at its business and registers the administrator softphone,
   the same as the old page. Keep only one desk open in Live. Open a second desk with `?mode=demo`.
+
+### 10.7 Editing everything on the desk (no deploy)
+
+Everything a business needs is edited on the desk in Live mode and saved by the `admin` Edge Function (admin PIN):
+
+| What | Where on the desk | Stored in |
+|---|---|---|
+| Profile, hours, staff, services, knowledge base, wording | Business data | `business_data.config`, `.schedule` |
+| Introduction, business rules, script, funnel stages, intake fields, handoff, key terms | AI assistant → Script and rules | `business_data.config` |
+| Agent harness, shared | AI assistant → Agent harness → Shared | `agent_harness` |
+| Agent harness, this business only | AI assistant → Agent harness → Only for … | `business_data.config.harness` |
+| New business, archive, delete | Business switcher → Add business; Business data | `businesses` |
+
+- Every save rebuilds the prompts and updates the Vapi assistant. A business without an assistant gets a new one.
+- Every save keeps a version in `business_data_history`. History restores a version; Prompt preview shows the prompts
+  of the unsaved changes.
+- A new business is a copy of an existing one (its tools, intake fields and script), with the new name everywhere.
+  It has no demo scenarios. Reset data brings it back to the data it was created with.
+- Archive hides a business and keeps its data. Delete removes its data, settings, history and Vapi assistant;
+  conversations and bookings stay. The dental business cannot be archived or deleted: it is the backend fallback.
+- Tools (`config.tools`) are not editable: they are tied to the Edge Function code. The booking tool fields must stay
+  intake fields; saving checks this.
+- A deploy is still necessary for a new tool, a new prompt section or other backend logic.
+- `scripts/deploy_vapi_assistant.py` is not needed for new businesses. It does not read the harness: running it resets
+  the model, voice and silence settings of the assistant until the next save on the desk.

@@ -1,6 +1,6 @@
 /* AI assistant: operation mode, routing, guardrails and customer notifications. */
 import { useState } from 'react';
-import { Bell, Check, Route, ShieldCheck, Sparkles, Timer as TimerIcon } from 'lucide-react';
+import { Bell, Check, Cpu, Eye, Route, ScrollText, Sparkles, Timer as TimerIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp, canHandOff, firstResponder } from '@/store/app';
 import { saveSettings } from '@/store/actions';
@@ -11,6 +11,11 @@ import { clone } from '@/lib/settings';
 import { cn } from '@/lib/cn';
 import { Badge, Button, Card, CardHeader, Input, PageHead, Segmented, Select, Switch, Textarea } from '@/components/ui';
 import type { Availability, NotificationSettings, OperationMode } from '@/types';
+import { AgentEditor } from './AgentEditor';
+import { HarnessEditor } from './HarnessEditor';
+import { DataSaveBar, HistoryButton, PromptPreview } from './dataTools';
+
+type Tab = 'mode' | 'script' | 'harness';
 
 const MODES: OperationMode[] = ['copilot', 'overflow', 'autonomous'];
 const EVENTS = ['booked', 'rescheduled', 'cancelled', 'reminder'] as const;
@@ -20,6 +25,10 @@ export function Assistant() {
   const L = useLabels();
   const config = useApp(s => s.config)!;
   const settings = useApp(s => s.settings)!;
+  const mode = useApp(s => s.mode);
+  const business = useApp(s => s.business)!;
+  const [tab, setTab] = useState<Tab>('mode');
+  const [preview, setPreview] = useState(false);
   const [draft, setDraft] = useState<NotificationSettings | null>(null);
   const n = draft || settings.notifications;
 
@@ -39,7 +48,6 @@ export function Assistant() {
     : settings.operation_mode === 'copilot'
       ? t('asst.route.copilot', { admin, ring, chat })
       : t('asst.route.overflow', { admin, ring, chat });
-  const rules = Object.values(config.rules).flatMap(v => (Array.isArray(v) ? v : [v]));
   const modeInfo = (id: OperationMode) => config.settings?.operation_modes?.find(m => m.id === id);
 
   const save = async () => {
@@ -52,7 +60,24 @@ export function Assistant() {
 
   return (
     <div className="grid gap-4">
-      <PageHead title={t('asst.title')} sub={t('asst.sub', { customer: lower(L('customer')) })} />
+      <PageHead title={t('asst.title')} sub={t('asst.sub', { customer: lower(L('customer')) })} actions={tab === 'script' && mode === 'live' && (
+        <>
+          <HistoryButton business={business.id} />
+          <Button variant="ghost" onClick={() => setPreview(true)}><Eye />{t('preview.title')}</Button>
+        </>
+      )} />
+
+      <Segmented<Tab> value={tab} onChange={setTab} className="max-w-full overflow-x-auto" options={[
+        { value: 'mode', label: t('asst.tab.mode'), icon: <Sparkles /> },
+        { value: 'script', label: t('asst.tab.script'), icon: <ScrollText /> },
+        { value: 'harness', label: t('asst.tab.harness'), icon: <Cpu /> },
+      ]} />
+
+      {tab === 'script' && <AgentEditor />}
+      {tab === 'harness' && <HarnessEditor />}
+      <PromptPreview open={preview} onOpenChange={setPreview} />
+
+      {tab === 'mode' && (<>
 
       <Card>
         <CardHeader icon={<Sparkles />} title={t('asst.mode')} right={<Badge tone="teal">{t(`opmode.${settings.operation_mode}` as 'opmode.copilot')}</Badge>} />
@@ -116,32 +141,6 @@ export function Assistant() {
             </div>
           </Card>
 
-          <Card>
-            <CardHeader icon={<ShieldCheck />} title={t('asst.guardrails')} right={<Badge tone="violet">{t('asst.readOnly')}</Badge>} />
-            <div className="grid gap-4 px-4 pb-4">
-              <div>
-                <div className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">{t('asst.triggers')}</div>
-                <ul className="grid gap-1.5">
-                  {config.handoff.triggers.map(tr => (
-                    <li key={tr.id} className="flex items-start gap-2 text-[13px] leading-relaxed text-fg-2">
-                      <span className={cn('mt-2 size-1.5 shrink-0 rounded-full', tr.urgent ? 'bg-rose-500' : 'bg-amber-500')} />
-                      <span>{tr.description}{tr.urgent && <Badge tone="red" className="ml-1.5 align-middle">{t('asst.urgent')}</Badge>}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <div className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">{t('asst.rules')}</div>
-                <ul className="grid gap-1.5">
-                  {rules.map((r, i) => (
-                    <li key={i} className="flex items-start gap-2 text-[13px] leading-relaxed text-fg-2">
-                      <Check className="mt-1 size-3.5 shrink-0 text-teal-600 dark:text-teal-400" />{r}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </Card>
         </div>
 
         <Card className="self-start">
@@ -189,6 +188,8 @@ export function Assistant() {
           </div>
         </Card>
       </div>
+      </>)}
+      {tab !== 'mode' && <DataSaveBar />}
     </div>
   );
 }

@@ -135,9 +135,13 @@ export interface AgentConfig {
   rules: Record<string, string | string[]>;
   handoff: {
     triggers: Trigger[]; say_before_transfer: string;
-    admin_no_answer: { say: string; [k: string]: unknown }; [k: string]: unknown;
+    admin_no_answer: { say: string; [k: string]: unknown };
+    admin_busy_or_offline?: string; urgent_case_steps?: string[]; handoff_steps?: string[]; [k: string]: unknown;
   };
   speech_to_text?: { provider?: string; model: string; language: string; keyterms: string[] };
+  prompts?: { agent: string; chat?: string; observer?: string };
+  /** This business's changes to the shared agent harness. */
+  harness?: Record<string, unknown>;
   [k: string]: unknown;
 }
 
@@ -163,7 +167,26 @@ export interface Schedule {
   [k: string]: unknown;
 }
 
-export interface BusinessEntry { id: string; label: string; label_ru?: string; icon?: string; path: string; replay?: boolean }
+/** A business on the desk. `path`: seed files published with the page; none = added on the desk (data in business_data). */
+export interface BusinessEntry {
+  id: string; label: string; label_ru?: string | null; icon?: string | null; path?: string; replay?: boolean;
+  vapi_assistant_id?: string | null; archived?: boolean;
+}
+
+/* ---------- agent harness (shared by all businesses; supabase/functions/_shared/harness.ts) ---------- */
+
+export interface SilenceReaction { after_sec: number; max_times: number; prompt: string }
+export interface Harness {
+  rules: string[];
+  phone_rules: string[];
+  style: { phone: string; chat: string };
+  phone: {
+    model_provider: string; model: string; temperature: number; voice_provider: string; voice_id: string;
+    interrupt_words: number; end_after_silence_sec: number; silence: SilenceReaction[];
+  };
+  chat: { model: string; temperature: number };
+}
+export interface HistoryVersion { id: number; note: string | null; created_at: string }
 
 /* ---------- replay.json (scripted demo scenarios) ---------- */
 

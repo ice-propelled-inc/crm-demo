@@ -1,9 +1,9 @@
 import { DropdownMenu } from 'radix-ui';
 import {
   AudioLines, CalendarDays, Check, ChevronsUpDown, Database, LayoutDashboard, ListChecks, MessagesSquare,
-  MessageSquareText, PhoneCall, QrCode, Sparkles, ClipboardList,
+  MessageSquareText, PhoneCall, Plus, QrCode, Sparkles, ClipboardList,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useApp } from '@/store/app';
 import { useUi } from '@/store/ui';
 import { openBusiness, saveSettings } from '@/store/actions';
@@ -13,6 +13,7 @@ import { useRoute, type View } from '@/lib/router';
 import { cn } from '@/lib/cn';
 import { Avatar, Segmented } from '@/components/ui';
 import { BizIcon } from '@/components/BizIcon';
+import { NewBusinessDialog } from '@/components/layout/NewBusiness';
 import { initials } from '@/lib/labels';
 import type { Availability } from '@/types';
 
@@ -53,9 +54,12 @@ export function BusinessSwitcher() {
   const business = useApp(s => s.business);
   const businesses = useApp(s => s.businesses);
   const config = useApp(s => s.config);
+  const mode = useApp(s => s.mode);
+  const [adding, setAdding] = useState(false);
   if (!business || !config) return null;
   const name = (b: typeof business) => (lang === 'ru' && b.label_ru) || b.label;
   return (
+    <>
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <button className="flex w-full items-center gap-2.5 rounded-xl p-1.5 text-left transition hover:bg-surface-3/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50" aria-label={t('business.switch')}>
@@ -81,9 +85,23 @@ export function BusinessSwitcher() {
               {b.id === business.id && <Check className="size-4 text-teal-600 dark:text-teal-400" />}
             </DropdownMenu.Item>
           ))}
+          {mode === 'live' && (
+            <>
+              <DropdownMenu.Separator className="my-1 h-px bg-line" />
+              <DropdownMenu.Item
+                onSelect={() => setAdding(true)}
+                className="flex cursor-pointer items-center gap-2.5 rounded-lg p-1.5 text-[13px] font-medium text-teal-700 outline-none data-[highlighted]:bg-surface-3 dark:text-teal-300"
+              >
+                <span className="grid size-7 place-items-center rounded-lg ring-1 ring-line"><Plus className="size-4" /></span>
+                {t('biz.add')}
+              </DropdownMenu.Item>
+            </>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+    <NewBusinessDialog open={adding} onOpenChange={setAdding} />
+    </>
   );
 }
 

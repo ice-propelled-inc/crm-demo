@@ -6,6 +6,10 @@ docs/crm-demo-local/businesses (sushi, plumber, locksmith). Each set gets its ow
 The Vapi SIP number (VAPI_SIP_URI) that Twilio forwards unanswered calls to answers with the assistant
 deployed last: deploying a set switches the phone line to it.
 
+The desk now creates and updates the assistants itself (admin Edge Function, docs/demo-process.md 10.7), with the
+agent harness edited on the desk. This script does not read the harness: after it runs, save the business on the desk
+to bring back the harness settings.
+
 Usage:
     $env:VAPI_API_KEY = "<private API key from the Vapi dashboard>"
     python scripts/deploy_vapi_assistant.py                       # dental

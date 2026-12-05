@@ -237,7 +237,7 @@ export const Live = {
   applyData(row: { config: AgentConfig; schedule: Schedule } | null) {
     const seed = get().seed;
     if (!seed) return;
-    const src = row ? { config: clone(row.config), schedule: clone(row.schedule) } : clone(seed);
+    const src = row?.config ? { config: clone(row.config), schedule: clone(row.schedule) } : clone(seed);
     const { config, schedule } = normalizeData(src.config, src.schedule);
     useApp.setState({ config, schedule });
   },

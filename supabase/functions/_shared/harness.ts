@@ -1,0 +1,124 @@
+// deno-lint-ignore-file no-explicit-any
+// Agent harness: the parts of the prompt and of the phone assistant shared by all businesses (general rules,
+// speech style, interruptions and silence, model and voice). Edited on the desk: the agent_harness row "default"
+// over the defaults below, then business_data.config.harness of one business over that.
+import { db } from "./common.ts";
+
+export type Harness = {
+  rules: string[];                      // every channel
+  phone_rules: string[];                // phone only
+  style: { phone: string; chat: string };
+  phone: {
+    model_provider: string; model: string; temperature: number;
+    voice_provider: string; voice_id: string;
+    interrupt_words: number;            // recognized words the caller says before the assistant stops talking
+    end_after_silence_sec: number;      // the call ends after this much silence
+    silence: { after_sec: number; max_times: number; prompt: string }[];  // what the assistant says on silence
+  };
+  chat: { model: string; temperature: number };  // model: empty = the LLM_MODEL secret
+};
+
+export const HARNESS_DEFAULTS: Harness = {
+  rules: [
+    "Use only the knowledge base and the services list below. Never invent prices, names or slots.",
+    "Always get slots from get_free_slots and book only slots it returned. Dates are YYYY-MM-DD, times HH:MM, local time.",
+    "If a tool returns an error, follow what the error says.",
+    "Report every answer as soon as the caller gives it: call update_call_state with that field (field ids below), even when the caller answers out of order. Do not keep a field for book_slot only.",
+    "Names: never guess or invent a name. If you did not hear it clearly or it is unusual, ask the caller to spell it letter by letter, then read it back. Store it exactly as spelled.",
+    "Corrections: when the caller corrects any detail, even after booking, call update_call_state with the corrected field at once and confirm it; a booked appointment is updated too (for a new time or service use reschedule).",
+  ],
+  phone_rules: [
+    "Unclear speech: if the caller's words make no sense in context (they may speak another language and the speech recognition turns it into random English words), do not guess. Say politely: \"I'm sorry, I didn't quite catch that. I can only help in English. Could you please say it again in English?\"",
+  ],
+  style: {
+    phone: "Be warm, brief and clear: one question at a time, short sentences, no lists or markdown.",
+    chat: "You are writing in a web chat: short messages, one question at a time, no markdown.",
+  },
+  phone: {
+    model_provider: "openai",
+    model: "gpt-4o-mini",
+    temperature: 0.3,
+    voice_provider: "vapi",
+    voice_id: "Elliot",
+    // Interruptions need a recognized word: echo, noise or unrecognized speech do not cut the assistant off.
+    interrupt_words: 1,
+    end_after_silence_sec: 180,
+    // After 8 s the assistant asks to repeat in English, unless the caller asked it to wait; then it asks after a minute.
+    silence: [
+      {
+        after_sec: 8,
+        max_times: 10,
+        prompt: "The caller has said nothing for 8 seconds. Conversation so far: {{transcript}}. If the caller's last words asked you to wait or said they need time (for example wait, hold on, give me a minute, one moment, just a second, let me check, let me find it), reply with an empty response: no words at all, they have up to a minute. Otherwise say politely, in one or two short sentences, that you didn't quite catch that, that you can only help in English, and ask them to say it again.",
+      },
+      {
+        after_sec: 60,
+        max_times: 3,
+        prompt: "The caller has said nothing for a minute. Conversation so far: {{transcript}}. If they asked you to wait, ask politely in one short sentence whether they are ready to continue. Otherwise ask politely in one short sentence whether they are still on the line.",
+      },
+    ],
+  },
+  chat: { model: "", temperature: 0.3 },
+};
+
+const isObj = (v: unknown): v is Record<string, any> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+// Objects merge key by key; lists and values replace. null or a missing key keeps the base value.
+export function mergeHarness(base: any, over: any): any {
+  if (!isObj(over)) return over ?? base;
+  const out: Record<string, any> = { ...(isObj(base) ? base : {}) };
+  for (const [k, v] of Object.entries(over)) {
+    if (v === null || v === undefined) continue;
+    out[k] = isObj(v) && isObj(out[k]) ? mergeHarness(out[k], v) : v;
+  }
+  return out;
+}
+
+// Returns an error text or null. Checks the merged harness (defaults + shared + business).
+export function checkHarness(h: any): string | null {
+  const lines = (v: any) => Array.isArray(v) && v.every((x) => typeof x === "string");
+  if (!lines(h.rules) || !lines(h.phone_rules)) return "harness rules must be lists of text";
+  if (!h.style?.phone?.trim?.() || !h.style?.chat?.trim?.()) return "harness style needs text for the phone and the chat";
+  const p = h.phone || {};
+  for (const k of ["model_provider", "model", "voice_provider", "voice_id"]) {
+    if (!String(p[k] || "").trim()) return `harness phone.${k} is required`;
+  }
+  const num = (v: any, lo: number, hi: number) => typeof v === "number" && v >= lo && v <= hi;
+  if (!num(p.temperature, 0, 2) || !num(h.chat?.temperature, 0, 2)) return "temperature must be from 0 to 2";
+  if (!num(p.interrupt_words, 0, 10)) return "interrupt_words must be from 0 to 10";
+  if (!num(p.end_after_silence_sec, 10, 3600)) return "end_after_silence_sec must be from 10 to 3600";
+  if (!Array.isArray(p.silence)) return "harness phone.silence must be a list";
+  for (const s of p.silence) {
+    if (!num(s?.after_sec, 1, 600) || !num(s?.max_times, 1, 100) || !String(s?.prompt || "").trim()) {
+      return "each silence reaction needs seconds (1-600), times (1-100) and a text";
+    }
+  }
+  return null;
+}
+
+let shared: { at: number; harness: any } | null = null;
+export const dropHarnessCache = () => { shared = null; };
+
+// The shared harness row (cached 15 s like the business data).
+export async function sharedHarness(): Promise<any> {
+  if (shared && Date.now() - shared.at < 15_000) return shared.harness;
+  const { data } = await db.from("agent_harness").select("harness").eq("id", "default").maybeSingle();
+  shared = { at: Date.now(), harness: data?.harness || {} };
+  return shared.harness;
+}
+
+// The harness one business runs with.
+export async function harnessFor(config: any, sharedOverride?: any): Promise<Harness> {
+  const base = mergeHarness(HARNESS_DEFAULTS, sharedOverride ?? await sharedHarness());
+  return mergeHarness(base, config?.harness || {});
+}
+
+// Vapi voice settings from the harness.
+export const voicePlan = (h: Harness) => ({
+  stopSpeakingPlan: { numWords: h.phone.interrupt_words },
+  silenceTimeoutSeconds: h.phone.end_after_silence_sec,
+  hooks: h.phone.silence.map((s) => ({
+    on: "customer.speech.timeout",
+    options: { timeoutSeconds: s.after_sec, triggerMaxCount: s.max_times, triggerResetMode: "onUserSpeech" },
+    do: [{ type: "say", prompt: s.prompt }],
+  })),
+});

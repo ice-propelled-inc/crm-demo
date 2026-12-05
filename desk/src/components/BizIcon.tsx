@@ -1,7 +1,7 @@
 import { Building2, Car, Droplets, Fish, KeyRound, Smile, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
-const ICONS: Record<string, LucideIcon> = { tooth: Smile, utensils: Fish, wrench: Droplets, key: KeyRound, car: Car };
+export const BIZ_ICONS: Record<string, LucideIcon> = { tooth: Smile, utensils: Fish, wrench: Droplets, key: KeyRound, car: Car, building: Building2 };
 const GRADIENTS: Record<string, string> = {
   dental: 'from-teal-400 to-sky-500',
   sushi: 'from-rose-400 to-orange-400',
@@ -10,8 +10,8 @@ const GRADIENTS: Record<string, string> = {
   autorepair: 'from-slate-500 to-zinc-700',
 };
 
-export function BizIcon({ id, icon, size = 36, className }: { id?: string; icon?: string; size?: number; className?: string }) {
-  const Icon = (icon && ICONS[icon]) || Building2;
+export function BizIcon({ id, icon, size = 36, className }: { id?: string; icon?: string | null; size?: number; className?: string }) {
+  const Icon = (icon && BIZ_ICONS[icon]) || Building2;
   return (
     <span
       className={cn('inline-grid shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm ring-1 ring-black/5', GRADIENTS[id || ''] || 'from-teal-400 to-violet-500', className)}

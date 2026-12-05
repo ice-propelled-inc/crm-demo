@@ -11,6 +11,8 @@ export interface AppState {
   ready: boolean;
   loadError: string | null;
   businesses: BusinessEntry[];
+  /** Archived businesses (Live): hidden from the switcher, can be brought back. */
+  archived: BusinessEntry[];
   business: BusinessEntry | null;
   seed: { config: AgentConfig; schedule: Schedule } | null;
   replay: ReplayFile | null;
@@ -45,6 +47,7 @@ export const useApp = create<AppState>()(() => ({
   ready: false,
   loadError: null,
   businesses: [],
+  archived: [],
   business: null,
   seed: null,
   replay: null,

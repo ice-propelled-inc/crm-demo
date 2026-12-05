@@ -1,0 +1,229 @@
+/* Agent harness: shared by all businesses (agent_harness), with changes for one business (config.harness).
+   Live only: the defaults live in the backend code (supabase/functions/_shared/harness.ts). */
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Cpu, Eye, MessageSquareText, Mic, Plus, RotateCcw, Save, ShieldCheck, Timer, Trash2 } from 'lucide-react';
+import { useApp } from '@/store/app';
+import { loadHarness, saveHarness } from '@/store/actions';
+import { useI18n, type TKey } from '@/i18n';
+import { cn } from '@/lib/cn';
+import { usePhoneOpen } from '@/hooks';
+import { Badge, Button, Card, CardHeader, Empty, Field, Input, Segmented, Switch, Textarea } from '@/components/ui';
+import type { Harness, SilenceReaction } from '@/types';
+import { HistoryButton, PromptPreview, update, useDraft } from './dataTools';
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+// Same rule as the backend: objects merge key by key, lists and values replace.
+export function mergeHarness<T>(base: T, over: unknown): T {
+  if (!isObj(over)) return (over ?? base) as T;
+  const out: Obj = { ...(isObj(base) ? base : {}) };
+  for (const [k, v] of Object.entries(over)) {
+    if (v === null || v === undefined) continue;
+    out[k] = isObj(v) && isObj(out[k]) ? mergeHarness(out[k], v) : v;
+  }
+  return out as T;
+}
+
+const getPath = (o: unknown, path: string): unknown => path.split('.').reduce<unknown>((v, k) => (isObj(v) ? v[k] : undefined), o);
+function setPath(o: Obj, path: string, value: unknown) {
+  const keys = path.split('.');
+  let cur = o;
+  for (const k of keys.slice(0, -1)) { if (!isObj(cur[k])) cur[k] = {}; cur = cur[k] as Obj; }
+  cur[keys[keys.length - 1]] = value;
+}
+function delPath(o: Obj, path: string) {
+  const keys = path.split('.');
+  const parents: Obj[] = [o];
+  for (const k of keys.slice(0, -1)) { const n = parents[parents.length - 1][k]; if (!isObj(n)) return; parents.push(n); }
+  delete parents[parents.length - 1][keys[keys.length - 1]];
+  // Drop the objects the delete left empty.
+  for (let i = parents.length - 1; i > 0; i--) if (!Object.keys(parents[i]).length) delete parents[i - 1][keys[i - 1]];
+}
+
+type Kind = 'lines' | 'text' | 'string' | 'number' | 'silence';
+interface FieldDef { path: string; kind: Kind; label: TKey; hint?: TKey; step?: number }
+const GROUPS: { icon: ReactNode; title: TKey; fields: FieldDef[] }[] = [
+  { icon: <ShieldCheck />, title: 'harness.g.rules', fields: [
+    { path: 'rules', kind: 'lines', label: 'harness.rules', hint: 'agent.oneLine' },
+    { path: 'phone_rules', kind: 'lines', label: 'harness.phoneRules', hint: 'agent.oneLine' },
+  ] },
+  { icon: <MessageSquareText />, title: 'harness.g.style', fields: [
+    { path: 'style.phone', kind: 'text', label: 'harness.stylePhone' },
+    { path: 'style.chat', kind: 'text', label: 'harness.styleChat' },
+  ] },
+  { icon: <Timer />, title: 'harness.g.voice', fields: [
+    { path: 'phone.interrupt_words', kind: 'number', label: 'harness.interrupt', hint: 'harness.interruptHelp' },
+    { path: 'phone.end_after_silence_sec', kind: 'number', label: 'harness.endSilence' },
+    { path: 'phone.silence', kind: 'silence', label: 'harness.silence', hint: 'harness.silenceHelp' },
+  ] },
+  { icon: <Mic />, title: 'harness.g.phoneModel', fields: [
+    { path: 'phone.model_provider', kind: 'string', label: 'harness.modelProvider' },
+    { path: 'phone.model', kind: 'string', label: 'harness.model' },
+    { path: 'phone.temperature', kind: 'number', label: 'harness.temperature', step: 0.1 },
+    { path: 'phone.voice_provider', kind: 'string', label: 'harness.voiceProvider' },
+    { path: 'phone.voice_id', kind: 'string', label: 'harness.voiceId' },
+  ] },
+  { icon: <Cpu />, title: 'harness.g.chatModel', fields: [
+    { path: 'chat.model', kind: 'string', label: 'harness.chatModel', hint: 'harness.chatModelHelp' },
+    { path: 'chat.temperature', kind: 'number', label: 'harness.temperature', step: 0.1 },
+  ] },
+];
+
+function Value({ f, value, disabled, onChange }: { f: FieldDef; value: unknown; disabled?: boolean; onChange: (v: unknown) => void }) {
+  const { t } = useI18n();
+  if (f.kind === 'lines') {
+    const v = (value as string[] | undefined) || [];
+    return <Textarea rows={Math.min(10, Math.max(3, v.length + 1))} value={v.join('\n')} disabled={disabled} className="text-[12.5px]"
+      onChange={e => onChange(e.target.value.split('\n'))} />;
+  }
+  if (f.kind === 'text') return <Textarea rows={2} value={String(value ?? '')} disabled={disabled} className="text-[12.5px]" onChange={e => onChange(e.target.value)} />;
+  if (f.kind === 'number') {
+    return <Input type="number" step={f.step || 1} value={value === undefined ? '' : String(value)} disabled={disabled} className="h-8 w-32"
+      onChange={e => onChange(e.target.value === '' ? 0 : Number(e.target.value))} />;
+  }
+  if (f.kind === 'silence') {
+    const list = ((value as SilenceReaction[] | undefined) || []);
+    const set = (fn: (l: SilenceReaction[]) => void) => { const l = structuredClone(list); fn(l); onChange(l); };
+    return (
+      <div className="grid gap-2">
+        {list.map((s, i) => (
+          <div key={i} className="grid gap-2 rounded-xl border border-line bg-surface-2 p-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+              {t('harness.after')}
+              <Input type="number" min={1} value={s.after_sec} disabled={disabled} className="h-8 w-20" onChange={e => set(l => { l[i].after_sec = Number(e.target.value); })} />
+              {t('harness.sec')} · {t('harness.maxTimes')}
+              <Input type="number" min={1} value={s.max_times} disabled={disabled} className="h-8 w-20" onChange={e => set(l => { l[i].max_times = Number(e.target.value); })} />
+              {!disabled && <Button variant="ghost" size="icon-sm" className="ml-auto text-rose-600" aria-label={t('data.remove')} title={t('data.remove')}
+                onClick={() => set(l => { l.splice(i, 1); })}><Trash2 /></Button>}
+            </div>
+            <Textarea rows={3} value={s.prompt} disabled={disabled} className="bg-surface text-[12.5px]" onChange={e => set(l => { l[i].prompt = e.target.value; })} />
+          </div>
+        ))}
+        {!disabled && <Button size="sm" variant="ghost" className="justify-self-start" onClick={() => set(l => { l.push({ after_sec: 15, max_times: 3, prompt: '' }); })}><Plus />{t('data.add')}</Button>}
+      </div>
+    );
+  }
+  return <Input value={String(value ?? '')} disabled={disabled} className="h-8" onChange={e => onChange(e.target.value)} />;
+}
+
+// Lists edited one item per line: trimmed, empty lines dropped before saving.
+function cleanHarness(h: Obj): Obj {
+  const out = structuredClone(h);
+  for (const k of ['rules', 'phone_rules']) if (Array.isArray(out[k])) out[k] = (out[k] as string[]).map(x => x.trim()).filter(Boolean);
+  return out;
+}
+
+export function HarnessEditor() {
+  const { t, lang } = useI18n();
+  const mode = useApp(s => s.mode);
+  const business = useApp(s => s.business)!;
+  const { config } = useDraft();
+  const [scope, setScope] = useState<'shared' | 'business'>('shared');
+  const [loaded, setLoaded] = useState<{ defaults: Harness; shared: Obj } | null>(null);
+  const [error, setError] = useState('');
+  const [draft, setDraft] = useState<Obj | null>(null);  // shared harness being edited
+  const [saving, setSaving] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const phoneOpen = usePhoneOpen();
+
+  const load = useCallback(() => {
+    setError('');
+    loadHarness().then(r => { setLoaded({ defaults: r.defaults, shared: (r.shared || {}) as Obj }); setDraft(null); }, e => setError((e as Error).message));
+  }, []);
+  useEffect(() => { if (mode === 'live') load(); }, [mode, load]);
+
+  if (mode !== 'live') return <Card><Empty icon={<Cpu />} title={t('harness.liveOnly')}>{t('harness.liveOnlyHelp')}</Empty></Card>;
+  if (error) return <Card><Empty icon={<Cpu />} title={t('harness.cannotLoad')} action={<Button onClick={load}>{t('harness.retry')}</Button>}>{error}</Empty></Card>;
+  if (!loaded) return <Card><p className="p-4 text-[13px] text-muted">{t('common.loading')}</p></Card>;
+
+  const shared = draft || loaded.shared;
+  const sharedFull = mergeHarness(loaded.defaults, shared);
+  const own = (config.harness || {}) as Obj;
+  const bizName = (lang === 'ru' && business.label_ru) || config.clinic.name;
+
+  const editShared = (path: string, v: unknown | undefined) => {
+    const d = structuredClone(shared);
+    if (v === undefined) delPath(d, path); else setPath(d, path, v);
+    setDraft(d);
+  };
+  const editOwn = (path: string, v: unknown | undefined) => update(x => {
+    const h = structuredClone((x.config.harness || {}) as Obj);
+    if (v === undefined) delPath(h, path); else setPath(h, path, v);
+    if (Object.keys(h).length) x.config.harness = h; else delete x.config.harness;
+  });
+
+  const save = async () => {
+    if (!draft) return;
+    setSaving(true);
+    const ok = await saveHarness(cleanHarness(draft) as Partial<Harness>);
+    setSaving(false);
+    if (ok) load();
+  };
+
+  return (
+    <div className="grid gap-4 pb-16">
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented<'shared' | 'business'> value={scope} onChange={setScope}
+          options={[{ value: 'shared', label: t('harness.shared') }, { value: 'business', label: t('harness.business', { name: bizName }) }]} />
+        <div className="ml-auto flex gap-2">
+          <Button variant="ghost" onClick={() => setPreview(true)}><Eye />{t('preview.title')}</Button>
+          {scope === 'shared' && <HistoryButton business="*" onRestored={load} />}
+        </div>
+      </div>
+      <p className="text-[13px] leading-relaxed text-muted">{scope === 'shared' ? t('harness.sharedHelp') : t('harness.businessHelp')}</p>
+
+      {GROUPS.map(g => (
+        <Card key={g.title}>
+          <CardHeader icon={g.icon} title={t(g.title)} />
+          <div className="grid gap-4 border-t border-line p-4">
+            {g.fields.map(f => {
+              if (scope === 'shared') {
+                const changed = getPath(shared, f.path) !== undefined;
+                return (
+                  <Field key={f.path} label={
+                    <span className="flex items-center gap-2">{t(f.label)}
+                      {changed && <button type="button" className="inline-flex items-center gap-1 text-[11px] font-normal text-teal-700 hover:underline dark:text-teal-300"
+                        onClick={() => editShared(f.path, undefined)}><RotateCcw className="size-3" />{t('harness.toDefault')}</button>}
+                    </span>
+                  } hint={f.hint && t(f.hint)}>
+                    <Value f={f} value={getPath(sharedFull, f.path)} onChange={v => editShared(f.path, v)} />
+                  </Field>
+                );
+              }
+              const mine = getPath(own, f.path) !== undefined;
+              return (
+                <Field key={f.path} hint={f.hint && t(f.hint)} label={
+                  <span className="flex items-center gap-2">{t(f.label)}
+                    <span className="ml-auto flex items-center gap-1.5 text-[11px] font-normal">
+                      <Switch checked={mine} label={t('harness.own')}
+                        onCheckedChange={on => editOwn(f.path, on ? structuredClone(getPath(sharedFull, f.path)) : undefined)} />
+                      {mine ? <Badge tone="violet">{t('harness.own')}</Badge> : t('harness.fromShared')}
+                    </span>
+                  </span>
+                }>
+                  <div className={cn(!mine && 'opacity-60')}>
+                    <Value f={f} value={mine ? getPath(own, f.path) : getPath(sharedFull, f.path)} disabled={!mine} onChange={v => editOwn(f.path, v)} />
+                  </div>
+                </Field>
+              );
+            })}
+          </div>
+        </Card>
+      ))}
+
+      {scope === 'shared' && (
+        <div className={cn('pointer-events-none sticky z-20 flex justify-end', phoneOpen ? 'bottom-4' : 'bottom-20')}>
+          <div className={cn('pointer-events-auto flex items-center gap-2 rounded-2xl border border-line bg-surface/95 p-2 pl-4 shadow-pop backdrop-blur transition',
+            draft ? 'opacity-100' : 'opacity-0 translate-y-2 pointer-events-none')}>
+            <Badge tone="amber" dot pulse>{t('harness.unsavedShared')}</Badge>
+            <Button variant="ghost" onClick={() => setDraft(null)}>{t('data.discard')}</Button>
+            <Button variant="primary" onClick={save} disabled={saving}><Save />{saving ? t('data.saving') : t('harness.saveShared')}</Button>
+          </div>
+        </div>
+      )}
+
+      <PromptPreview open={preview} onOpenChange={setPreview} shared={scope === 'shared' && draft ? (cleanHarness(draft) as Partial<Harness>) : undefined} />
+    </div>
+  );
+}

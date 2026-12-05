@@ -162,7 +162,7 @@ async function noAdmin() {
 const loadVapiSdk = () => (S.vapiSdk ||= import(/* @vite-ignore */ VAPI_SDK).catch(e => { S.vapiSdk = null; throw e; }));
 
 async function startVapi() {
-  const assistantId = vapiAssistantFor(S.business);
+  const assistantId = useApp.getState().businesses.find(b => b.id === S.business)?.vapi_assistant_id || vapiAssistantFor(S.business);
   if (!CFG.vapiPublicKey || !assistantId) throw new Error(t('phone.err.noAssistant', { biz: S.business }));
   const t0 = Date.now();
   const mod = await loadVapiSdk();

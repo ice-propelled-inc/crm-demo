@@ -4,7 +4,7 @@ import { CFG, demoEnabled, isLiveConfigured } from '@/config';
 import { Store, useApp, onNewCall, setHandoffNotifier } from '@/store/app';
 import { storage, useUi } from '@/store/ui';
 import { Live } from '@/live/engine';
-import { callFn } from '@/live/api';
+import { callFn, restSelect } from '@/live/api';
 import { Replay } from '@/demo/replay';
 import { Caller } from '@/sim/caller';
 import { WebChat } from '@/sim/chat';
@@ -13,7 +13,7 @@ import { label, reasonLabel } from '@/lib/labels';
 import { normalizeData } from '@/lib/schedule';
 import { clone, defaultSettings } from '@/lib/settings';
 import { currentView, navigate } from '@/lib/router';
-import type { AgentConfig, BusinessEntry, DataMode, Schedule, Settings } from '@/types';
+import type { AgentConfig, BusinessEntry, DataMode, Harness, HistoryVersion, Schedule, Settings } from '@/types';
 
 const get = useApp.getState;
 const set = useApp.setState;
@@ -39,15 +39,39 @@ export async function initApp(opts: { standalone: boolean }) {
     });
   });
   try {
-    let list: BusinessEntry[] = [{ id: 'dental', label: 'Dental clinic', path: 'data/businesses/dental' }];
-    if (CFG.businessSets !== false) list = await fetchJson('data/businesses/index.json');
-    set({ businesses: list });
+    const list = await loadBusinessList();
     const want = new URLSearchParams(location.search).get('biz') || CFG.defaultBusiness || 'dental';
     await openBusiness((list.find(b => b.id === want) || list[0]).id);
   } catch (e) {
     console.error(e);
     set({ loadError: (e as Error).message });
   }
+}
+
+/**
+ * The business list: the seed sets published with the page (index.json), then the businesses table of the
+ * backend (Live), which adds the businesses created on the desk, their Vapi assistants and archived flags.
+ */
+async function loadBusinessList(): Promise<BusinessEntry[]> {
+  let list: BusinessEntry[] = [{ id: 'dental', label: 'Dental clinic', path: 'data/businesses/dental' }];
+  if (CFG.businessSets !== false) list = await fetchJson('data/businesses/index.json');
+  let archived: BusinessEntry[] = [];
+  if (isLiveConfigured()) {
+    try {
+      const rows = await restSelect<BusinessEntry>('businesses', 'select=*&order=sort,created_at');
+      const seed = new Map(list.map(b => [b.id, b]));
+      const all: BusinessEntry[] = rows.map(r => ({ ...seed.get(r.id), ...r, label_ru: r.label_ru || seed.get(r.id)?.label_ru, icon: r.icon || seed.get(r.id)?.icon }));
+      // Seed sets the table does not list yet (migration not applied) stay.
+      for (const b of list) if (!rows.some(r => r.id === b.id)) all.push(b);
+      list = all.filter(b => !b.archived);
+      archived = all.filter(b => b.archived);
+    } catch (e) {
+      console.warn('Business list from the backend:', (e as Error).message);
+    }
+  }
+  if (!list.length) list = [{ id: 'dental', label: 'Dental clinic', path: 'data/businesses/dental' }];
+  set({ businesses: list, archived });
+  return list;
 }
 
 function preferredMode(): DataMode {
@@ -72,11 +96,21 @@ export async function openBusiness(id: string) {
   await Live.stop();
   Caller.setBusiness(id);
   WebChat.setBusiness(id);
-  const base = biz.path.replace(/\/$/, '');
-  const [config, schedule, replay] = await Promise.all([
-    fetchJson(`${base}/agent-config.json`), fetchJson(`${base}/schedule.json`), biz.replay ? fetchJson(`${base}/replay.json`) : null,
-  ]);
-  set({ business: biz, seed: { config, schedule }, replay, loadError: null });
+  let seed: { config: AgentConfig; schedule: Schedule }, replay = null;
+  if (biz.path) {
+    const base = biz.path.replace(/\/$/, '');
+    const [config, schedule, rp] = await Promise.all([
+      fetchJson(`${base}/agent-config.json`), fetchJson(`${base}/schedule.json`), biz.replay ? fetchJson(`${base}/replay.json`) : null,
+    ]);
+    seed = { config, schedule };
+    replay = rp;
+  } else {
+    // Added on the desk: no files, the data is in business_data (Demo works on a copy of it, without scenarios).
+    const [row] = await restSelect<{ config: AgentConfig; schedule: Schedule }>('business_data', `select=config,schedule&business=eq.${encodeURIComponent(id)}`);
+    if (!row) throw new Error(`No data for ${id}`);
+    seed = { config: row.config, schedule: row.schedule };
+  }
+  set({ business: biz, seed, replay, loadError: null });
   const q = new URLSearchParams(location.search);
   if (q.get('biz') !== id) { q.set('biz', id); history.replaceState(null, '', `${location.pathname}?${q}${location.hash}`); }
   await switchMode(get().ready ? get().mode : preferredMode(), true);
@@ -182,6 +216,15 @@ function finishDraft(d: { config: AgentConfig; schedule: Schedule }): string | n
     if (!doc.id) doc.id = slug(doc.name);
   }
   c.knowledge_base.faq = c.knowledge_base.faq.filter(f => f.q?.trim() && f.a?.trim());
+  // Lists edited one item per line: trimmed, empty lines dropped.
+  const clean = (l?: string[]) => (l || []).map(x => x.trim()).filter(Boolean);
+  for (const [k, v] of Object.entries(c.rules)) {
+    if (Array.isArray(v)) { const l = clean(v); if (l.length) c.rules[k] = l.length > 1 ? l : l[0]; else delete c.rules[k]; }
+    else if (!String(v).trim()) delete c.rules[k];
+  }
+  if (c.speech_to_text) c.speech_to_text.keyterms = clean(c.speech_to_text.keyterms);
+  for (const k of ['urgent_case_steps', 'handoff_steps'] as const) if (Array.isArray(c.handoff[k])) c.handoff[k] = clean(c.handoff[k]);
+  for (const k of ['rules', 'phone_rules']) if (Array.isArray(c.harness?.[k])) c.harness![k] = clean(c.harness![k] as string[]);
   for (const [day, v] of Object.entries(s.clinic_hours)) if (!v || !v[0] || !v[1]) delete s.clinic_hours[day];
   // Keep the generic key names of the non-dental sets in step with the dental ones the desk edits.
   if (c.business) c.business = c.clinic;
@@ -207,6 +250,83 @@ export async function saveBusinessData(draft: { config: AgentConfig; schedule: S
   return true;
 }
 
+/** Show the saved business_data row (or the seed files when there is none) and drop the draft. */
+async function reloadData() {
+  const [row] = await restSelect('business_data', `select=config,schedule&business=eq.${encodeURIComponent(Live.biz())}`);
+  set({ dataDirty: false, dataDraft: null });
+  Live.applyData(row || null);
+}
+
+/* ---------- Businesses (Live) ---------- */
+
+export async function createBusiness(form: {
+  id: string; label: string; label_ru?: string; icon?: string; from: string; timezone?: string; currency?: string;
+}) {
+  try {
+    const out = await callFn<{ id: string; vapi: string }>('admin', { action: 'business-create', ...form });
+    toast.success(t('biz.created', { vapi: out.vapi }));
+    await loadBusinessList();
+    await openBusiness(out.id);
+    return true;
+  } catch (e) { toast.error((e as Error).message); return false; }
+}
+
+export async function archiveBusiness(id: string, archived: boolean) {
+  try {
+    await callFn('admin', { action: 'business-update', business: id, archived });
+    const list = await loadBusinessList();
+    if (archived && get().business?.id === id) await openBusiness(list[0].id);
+    if (!archived) await openBusiness(id);
+    toast.success(archived ? t('biz.archivedDone') : t('biz.restoredDone'));
+    return true;
+  } catch (e) { toast.error((e as Error).message); return false; }
+}
+
+export async function deleteBusiness(id: string) {
+  try {
+    await callFn('admin', { action: 'business-delete', business: id });
+    const list = await loadBusinessList();
+    if (get().business?.id === id) await openBusiness(list[0].id);
+    toast.success(t('biz.deleted'));
+    return true;
+  } catch (e) { toast.error((e as Error).message); return false; }
+}
+
+/* ---------- Versions, prompt preview, shared harness (Live) ---------- */
+
+/** business "*" = the shared harness. */
+export const loadHistory = (business: string) =>
+  callFn<{ versions: HistoryVersion[] }>('admin', { action: 'history', business }).then(r => r.versions);
+
+export async function restoreVersion(business: string, id: number) {
+  try {
+    await callFn('admin', { action: 'restore', business, id });
+    if (business !== '*') await reloadData();
+    toast.success(t('hist.restored', { id }));
+    return true;
+  } catch (e) { toast.error((e as Error).message); return false; }
+}
+
+/** The prompts the draft would give (phone, chat); `shared` = a draft of the shared harness. */
+export async function previewPrompt(draft: { config: AgentConfig; schedule: Schedule }, shared?: Partial<Harness>) {
+  const d = clone(draft);
+  const err = finishDraft(d);
+  if (err) throw new Error(err);
+  return callFn<{ phone: string; chat: string }>('admin', { action: 'preview', business: Live.biz(), config: d.config, schedule: d.schedule, shared });
+}
+
+export const loadHarness = () => callFn<{ defaults: Harness; shared: Partial<Harness> }>('admin', { action: 'harness-get' });
+
+export async function saveHarness(harness: Partial<Harness>) {
+  try {
+    const out = await callFn<{ vapi: Record<string, string> }>('admin', { action: 'harness', harness });
+    const failed = Object.entries(out.vapi).filter(([, v]) => v.startsWith('failed'));
+    if (failed.length) toast.warning(t('harness.savedFailed', { list: failed.map(([k, v]) => `${k}: ${v}`).join('; ') }));
+    else toast.success(t('harness.saved', { n: Object.keys(out.vapi).length }));
+    return true;
+  } catch (e) { toast.error((e as Error).message); return false; }
+}
+
 export async function resetBusinessData() {
   if (get().mode === 'live') {
     try {
@@ -216,6 +336,7 @@ export async function resetBusinessData() {
   } else {
     toast.success(t('data.resetDoneDemo'));
   }
+  if (get().mode === 'live') { await reloadData(); return true; }
   const seed = get().seed!;
   const { config, schedule } = normalizeData(clone(seed.config), clone(seed.schedule));
   set({ config, schedule, dataDirty: false, dataDraft: null });

@@ -1,26 +1,20 @@
 /* Business data editor: profile and hours, resources, services, knowledge base. Saving rebuilds the AI prompt. */
 import { useEffect, useState } from 'react';
-import { BookOpen, Building2, Clock, Plus, RotateCcw, Save, Trash2, Users, Wrench } from 'lucide-react';
+import { Archive, BookOpen, Building2, Clock, Plus, RotateCcw, Tags, Trash2, Users, Wrench } from 'lucide-react';
 import { useApp } from '@/store/app';
-import { resetBusinessData, saveBusinessData } from '@/store/actions';
+import { archiveBusiness, deleteBusiness, resetBusinessData } from '@/store/actions';
 import { useI18n } from '@/i18n';
 import { useLabels } from '@/hooks';
-import { clone } from '@/lib/settings';
+import { LABEL_DEFAULTS } from '@/lib/labels';
 import { DAYS, WEEK } from '@/lib/time';
 import { cn } from '@/lib/cn';
 import { Badge, Button, Card, CardHeader, Field, Input, Modal, PageHead, Segmented, Select, Switch, Textarea } from '@/components/ui';
-import type { AgentConfig, Hours, Schedule } from '@/types';
+import type { Hours } from '@/types';
+import { DataSaveBar, HistoryButton, update, type Draft } from './dataTools';
 
-type Draft = { config: AgentConfig; schedule: Schedule };
 type Tab = 'profile' | 'resources' | 'services' | 'faq';
-
-/** Change the draft (created from the current data on the first change). */
-function update(fn: (d: Draft) => void) {
-  const s = useApp.getState();
-  const next = clone(s.dataDraft || { config: s.config!, schedule: s.schedule! });
-  fn(next);
-  useApp.setState({ dataDraft: next, dataDirty: true });
-}
+// Wording of this business on the desk and in the AI data (resource_field stays: the tools use it).
+const LABEL_KEYS = ['business', 'resource', 'resources', 'customer', 'booking', 'bookings', 'admin', 'logo', 'closed'];
 
 // "mon 09:00-17:00; tue 09:00-17:00" <-> { mon: ["09:00", "17:00"], ... }
 const fmtHours = (wh?: Record<string, Hours>) => WEEK.filter(d => wh?.[d]).map(d => `${d} ${wh![d][0]}-${wh![d][1]}`).join('; ');
@@ -53,26 +47,28 @@ export function BusinessData() {
   const config = useApp(s => s.config)!;
   const schedule = useApp(s => s.schedule)!;
   const draft = useApp(s => s.dataDraft);
+  const business = useApp(s => s.business)!;
   const [tab, setTab] = useState<Tab>('profile');
   const [confirmReset, setConfirmReset] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [confirm, setConfirm] = useState<'archive' | 'delete' | null>(null);
   const d: Draft = draft || { config, schedule };
   const c = d.config, s = d.schedule;
   const specialities = [...new Set(s.doctors.map(x => x.speciality).filter(Boolean))];
-
-  const save = async () => {
-    if (!draft) return;
-    setSaving(true);
-    try { await saveBusinessData(draft); } finally { setSaving(false); }
-  };
-  const discard = () => useApp.setState({ dataDraft: null, dataDirty: false });
+  const live = mode === 'live';
 
   return (
     <div className="pb-16">
       <PageHead
         title={t('data.title', { business: L('business') })}
         sub={mode === 'live' ? t('data.subLive') : t('data.sub')}
-        actions={<Button variant="ghost" onClick={() => setConfirmReset(true)}><RotateCcw />{t('data.reset')}</Button>}
+        actions={
+          <>
+            {live && <HistoryButton business={business.id} />}
+            <Button variant="ghost" onClick={() => setConfirmReset(true)}><RotateCcw />{t('data.reset')}</Button>
+            {live && business.id !== 'dental' && <Button variant="ghost" onClick={() => setConfirm('archive')}><Archive />{t('biz.archive')}</Button>}
+            {live && business.id !== 'dental' && <Button variant="ghost" className="text-rose-600" onClick={() => setConfirm('delete')}><Trash2 />{t('biz.delete')}</Button>}
+          </>
+        }
       />
 
       <Segmented<Tab>
@@ -124,6 +120,20 @@ export function BusinessData() {
                   </div>
                 );
               })}
+            </div>
+          </Card>
+          <Card className="@4xl:col-span-2">
+            <CardHeader icon={<Tags />} title={t('data.labels')} sub={t('data.labelsHelp')} />
+            <div className="grid gap-3 px-4 pb-4 @xl:grid-cols-2 @4xl:grid-cols-3">
+              {LABEL_KEYS.map(k => (
+                <Field key={k} label={t(`data.label.${k}` as 'data.label.admin')} className={k === 'closed' ? '@xl:col-span-2 @4xl:col-span-3' : undefined}>
+                  <Input value={c.labels?.[k] ?? ''} placeholder={LABEL_DEFAULTS[k]} onChange={e => update(x => {
+                    const v = e.target.value;
+                    x.config.labels = { ...(x.config.labels || {}) };
+                    if (v) x.config.labels[k] = v; else delete x.config.labels[k];
+                  })} />
+                </Field>
+              ))}
             </div>
           </Card>
         </div>
@@ -233,20 +243,25 @@ export function BusinessData() {
         </Card>
       )}
 
-      {/* Save bar */}
-      <div className="pointer-events-none sticky bottom-4 z-20 mt-5 flex justify-end">
-        <div className={cn('pointer-events-auto flex items-center gap-2 rounded-2xl border border-line bg-surface/95 p-2 pl-4 shadow-pop backdrop-blur transition',
-          draft ? 'opacity-100' : 'opacity-0 translate-y-2 pointer-events-none')}>
-          <Badge tone="amber" dot pulse>{t('data.unsaved')}</Badge>
-          <Button variant="ghost" onClick={discard}>{t('data.discard')}</Button>
-          <Button variant="primary" onClick={save} disabled={saving}><Save />{saving ? t('data.saving') : t('data.save')}</Button>
-        </div>
-      </div>
+      <DataSaveBar />
 
       <Modal open={confirmReset} onOpenChange={setConfirmReset} title={t('data.reset')} description={t('data.resetConfirm')}>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirmReset(false)}>{t('common.cancel')}</Button>
           <Button variant="danger" onClick={async () => { setConfirmReset(false); await resetBusinessData(); }}><RotateCcw />{t('data.reset')}</Button>
+        </div>
+      </Modal>
+
+      <Modal open={confirm !== null} onOpenChange={v => { if (!v) setConfirm(null); }}
+        title={confirm === 'delete' ? t('biz.delete') : t('biz.archive')}
+        description={confirm === 'delete' ? t('biz.deleteConfirm', { name: c.clinic.name }) : t('biz.archiveConfirm', { name: c.clinic.name })}>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setConfirm(null)}>{t('common.cancel')}</Button>
+          <Button variant="danger" onClick={async () => {
+            const what = confirm;
+            setConfirm(null);
+            if (what === 'delete') await deleteBusiness(business.id); else await archiveBusiness(business.id, true);
+          }}>{confirm === 'delete' ? <><Trash2 />{t('biz.delete')}</> : <><Archive />{t('biz.archive')}</>}</Button>
         </div>
       </Modal>
     </div>

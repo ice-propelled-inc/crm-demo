@@ -35,6 +35,17 @@ export async function callFn<T = any>(name: string, body?: unknown, retried = fa
   return out as T;
 }
 
+/** Read a table with the anon key (PostgREST), before the Live engine and its Supabase client start. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function restSelect<T = any>(table: string, query: string): Promise<T[]> {
+  const r = await fetch(`${CFG.supabaseUrl}/rest/v1/${table}?${query}`, {
+    headers: { apikey: CFG.supabaseAnonKey || '', Authorization: `Bearer ${CFG.supabaseAnonKey}` },
+    cache: 'no-cache',
+  });
+  if (!r.ok) throw new Error(`${table}: HTTP ${r.status}`);
+  return r.json();
+}
+
 export function loadScript(src: string) {
   return new Promise<void>((resolve, reject) => {
     const s = document.createElement('script');
