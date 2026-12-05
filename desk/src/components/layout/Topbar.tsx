@@ -13,19 +13,22 @@ import type { DataMode, OperationMode, StatusBadge } from '@/types';
 
 const OPMODES: OperationMode[] = ['copilot', 'overflow', 'autonomous'];
 
-function StatusChip({ s, onClick, hint }: { s: StatusBadge; onClick?: () => void; hint?: string }) {
+function StatusChip({ s, onClick, hint, grow }: { s: StatusBadge; onClick?: () => void; hint?: string; grow?: boolean }) {
   const { t } = useI18n();
   const tone = s.tone as Tone;
   const body = (
-    <Badge tone={tone} dot pulse={tone === 'green' || tone === 'amber'} className={cn('h-6 max-w-[220px]', onClick && 'cursor-pointer hover:brightness-95')}>
-      <span className="truncate">{t(s.text, s.vars)}</span>
+    <Badge tone={tone} dot pulse={tone === 'green' || tone === 'amber'} className={cn('h-6 max-w-[220px] min-w-0', onClick && 'cursor-pointer hover:brightness-95')}>
+      <span className={cn('min-w-0 truncate', grow && 'hidden @3xl:inline')}>{t(s.text, s.vars)}</span>
       {onClick && <RefreshCw className="opacity-60" />}
     </Badge>
   );
-  const tip = [s.hint && t(s.hint), s.detail, hint].filter(Boolean).join(' · ');
+  // A shrinking chip shows only its dot on a narrow top bar: the tooltip keeps the full text.
+  const tip = [grow && t(s.text, s.vars), s.hint && t(s.hint), s.detail, hint].filter(Boolean).join(' · ');
   return (
     <Tip content={tip || undefined} side="bottom">
-      {onClick ? <button type="button" onClick={onClick} className="rounded-full">{body}</button> : <span>{body}</span>}
+      {onClick
+        ? <button type="button" onClick={onClick} className={cn('flex min-w-0 rounded-full', grow ? 'shrink' : 'shrink-0')}>{body}</button>
+        : <span className={cn('flex min-w-0', grow ? 'shrink' : 'shrink-0')}>{body}</span>}
     </Tip>
   );
 }
@@ -55,19 +58,20 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
     <header className="@container sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-bg/80 px-3 backdrop-blur-xl sm:px-4" style={{ top: 'env(safe-area-inset-top, 0px)' }}>
       <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenu} aria-label={t('nav.menu')}><Menu /></Button>
 
-      <Segmented<DataMode> value={mode} onChange={m => switchMode(m)} options={modes} />
+      <Segmented<DataMode> value={mode} onChange={m => switchMode(m)} options={modes} className="shrink-0" />
 
-      <div className="hidden min-w-0 items-center gap-1.5 @xl:flex">
+      {/* Status chips take the free space and shrink (truncate) instead of sliding under the controls on the right. */}
+      <div className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-hidden @xl:flex">
         {liveStatus && <StatusChip s={liveStatus} />}
-        {mode === 'live' && lineStatus && <StatusChip s={lineStatus} onClick={() => Live.syncPhoneLine()} hint={t('line.resync')} />}
+        {mode === 'live' && lineStatus && <StatusChip s={lineStatus} onClick={() => Live.syncPhoneLine()} hint={t('line.resync')} grow />}
         {mode === 'live' && sp[softphone] && (
           <Tip content={t('softphone.hint')} side="bottom">
-            <span><Badge tone={sp[softphone]!.tone as Tone} className="h-6"><Headset />{t(sp[softphone]!.text)}</Badge></span>
+            <span className="hidden min-w-0 shrink @4xl:flex"><Badge tone={sp[softphone]!.tone as Tone} className="h-6 min-w-0"><Headset className="shrink-0" /><span className="min-w-0 truncate">{t(sp[softphone]!.text)}</span></Badge></span>
           </Tip>
         )}
       </div>
 
-      <div className="flex-1" />
+      <div className="flex-1 @xl:hidden" />
 
       {settings && (
         <label className="hidden shrink-0 items-center gap-2 @lg:flex">
