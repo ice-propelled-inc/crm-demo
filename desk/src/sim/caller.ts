@@ -17,7 +17,7 @@ import { sameDevice } from '@/lib/settings';
 import { callFn } from '@/live/api';
 import { FakeCall, openMic, type FakeEvent, type FakePayload } from '@/live/fakecall';
 import type { Message } from '@/types';
-import { customerClient } from './client';
+import { customerClient, loadCall, watchCall } from './client';
 
 const TRANSFER_RING_SEC = 20;
 const VAPI_SDK = 'https://cdn.jsdelivr.net/npm/@vapi-ai/web@2.7.1/+esm';
@@ -197,12 +197,7 @@ async function startVapi() {
 
   // The assistant reports stage "handoff" with update_call_state just before it says the handoff phrase
   // (the desk's Take over button sets the same stage).
-  const sb = customerClient()!;
-  S.stateCh = sb.channel(`fake-call-state-${S.callId}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'call_state', filter: `call_id=eq.${S.callId}` },
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (p: any) => { if (p.new?.stage === 'handoff') requestTransfer(); })
-    .subscribe();
+  // (watched with the captions: see watchMessages)
 
   // metadata.call_id lets vapi-webhook attach the Vapi call to this calls row.
   await vapi.start(assistantId, { metadata: { call_id: S.callId } });
@@ -255,13 +250,13 @@ async function watchMessages(callId: string) {
   const sb = customerClient();
   if (!sb) return;
   const add = (m: Message) => ui(s => (s.captions.some(x => x.id === m.id) ? s : { captions: [...s.captions, m] }));
-  S.msgCh = sb.channel(`caller-msgs-${callId}`)
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_messages', filter: `call_id=eq.${callId}` },
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (p: any) => p.new && add(p.new))
-    .subscribe();
-  const { data } = await sb.from('call_messages').select('*').eq('call_id', callId).order('created_at');
-  (data || []).forEach(add);
+  // One subscription per call: the captions, and the handoff stage the assistant reports (requestTransfer
+  // acts only while the AI is on the call).
+  S.msgCh = watchCall(callId, {
+    message: add,
+    state: st => { if (st?.stage === 'handoff') requestTransfer(); },
+  });
+  (await loadCall(callId)).messages.forEach(add);
 }
 
 /* ---------- Start and end ---------- */

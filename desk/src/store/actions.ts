@@ -5,6 +5,7 @@ import { Store, useApp, onNewCall, setHandoffNotifier } from '@/store/app';
 import { storage, useUi } from '@/store/ui';
 import { Live } from '@/live/engine';
 import { callFn, restSelect } from '@/live/api';
+import { initAuth, refreshMe } from '@/live/auth';
 import { Replay } from '@/demo/replay';
 import { Caller } from '@/sim/caller';
 import { WebChat } from '@/sim/chat';
@@ -39,6 +40,7 @@ export async function initApp(opts: { standalone: boolean }) {
     });
   });
   try {
+    if (!standalone) await initAuth(() => { afterSignIn().catch(e => console.error(e)); });
     const list = await loadBusinessList();
     const want = new URLSearchParams(location.search).get('biz') || CFG.defaultBusiness || 'dental';
     await openBusiness((list.find(b => b.id === want) || list[0]).id);
@@ -61,10 +63,12 @@ async function loadBusinessList(): Promise<BusinessEntry[]> {
       const rows = await restSelect<BusinessEntry>('businesses', 'select=*&order=sort,created_at');
       const seed = new Map(list.map(b => [b.id, b]));
       const all: BusinessEntry[] = rows.map(r => ({ ...seed.get(r.id), ...r, label_ru: r.label_ru || seed.get(r.id)?.label_ru, icon: r.icon || seed.get(r.id)?.icon }));
-      // Seed sets the table does not list yet (migration not applied) stay.
-      for (const b of list) if (!rows.some(r => r.id === b.id)) all.push(b);
-      list = all.filter(b => !b.archived);
-      archived = all.filter(b => b.archived);
+      // The businesses the user may read. None (signed out, data closed to outsiders): the seed list stays
+      // for Demo, and Live asks to sign in.
+      if (all.some(b => !b.archived)) {
+        list = all.filter(b => !b.archived);
+        archived = all.filter(b => b.archived);
+      }
     } catch (e) {
       console.warn('Business list from the backend:', (e as Error).message);
     }
@@ -72,6 +76,13 @@ async function loadBusinessList(): Promise<BusinessEntry[]> {
   if (!list.length) list = [{ id: 'dental', label: 'Dental clinic', path: 'data/businesses/dental' }];
   set({ businesses: list, archived });
   return list;
+}
+
+/** Sign-in or sign-out: the businesses the user may read change; reopen the business with the new rights. */
+async function afterSignIn() {
+  const list = await loadBusinessList();
+  const current = get().business?.id;
+  await openBusiness((list.find(b => b.id === current) || list[0]).id);
 }
 
 function preferredMode(): DataMode {
@@ -260,7 +271,7 @@ async function reloadData() {
 /* ---------- Businesses (Live) ---------- */
 
 export async function createBusiness(form: {
-  id: string; label: string; label_ru?: string; icon?: string; from: string; timezone?: string; currency?: string;
+  id: string; label: string; label_ru?: string; icon?: string; from: string; owner_email: string; timezone?: string; currency?: string;
 }) {
   try {
     const out = await callFn<{ id: string; vapi: string }>('admin', { action: 'business-create', ...form });
@@ -292,6 +303,32 @@ export async function deleteBusiness(id: string) {
   } catch (e) { toast.error((e as Error).message); return false; }
 }
 
+/* ---------- Users (Live) ---------- */
+
+export interface BizUser { email: string; role: 'owner' | 'admin'; created_at: string }
+
+export const loadUsers = (business: string) =>
+  callFn<{ users: BizUser[] }>('admin', { action: 'users-list', business }).then(r => r.users);
+
+/** add an admin, remove an admin, or (platform administrator) set the owner. */
+export async function changeUser(action: 'user-add' | 'user-remove' | 'owner-set', business: string, email: string) {
+  try {
+    await callFn('admin', { action, business, email });
+    if (action === 'owner-set') await refreshMe();
+    toast.success(t(`users.done.${action}` as 'users.done.user-add', { email }));
+    return true;
+  } catch (e) { toast.error((e as Error).message); return false; }
+}
+
+export async function setPublicRead(publicRead: boolean) {
+  try {
+    await callFn('admin', { action: 'platform-settings', public_read: publicRead });
+    await refreshMe();
+    toast.success(publicRead ? t('users.publicOn') : t('users.publicOff'));
+    return true;
+  } catch (e) { toast.error((e as Error).message); return false; }
+}
+
 /* ---------- Versions, prompt preview, shared harness (Live) ---------- */
 
 /** business "*" = the shared harness. */
@@ -315,7 +352,8 @@ export async function previewPrompt(draft: { config: AgentConfig; schedule: Sche
   return callFn<{ phone: string; chat: string }>('admin', { action: 'preview', business: Live.biz(), config: d.config, schedule: d.schedule, shared });
 }
 
-export const loadHarness = () => callFn<{ defaults: Harness; shared: Partial<Harness> }>('admin', { action: 'harness-get' });
+export const loadHarness = () =>
+  callFn<{ defaults: Harness; shared: Partial<Harness> }>('admin', { action: 'harness-get', business: Live.biz() });
 
 export async function saveHarness(harness: Partial<Harness>) {
   try {

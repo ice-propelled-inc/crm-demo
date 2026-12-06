@@ -6,7 +6,7 @@
 //   timeout { call_id }         -> { mode }                     nobody replied in time: the AI takes over, or the
 //                                                                 handoff failed (callback task)
 //   end     { call_id }
-import { canHandOff, CORS, db, firstResponder, json, loadConfig, loadConfigForCall, loadSettings, normBiz, systemMessage } from "../_shared/common.ts";
+import { canHandOff, CORS, db, firstResponder, json, loadConfig, loadConfigForCall, loadSettings, logTool, normBiz, systemMessage } from "../_shared/common.ts";
 import { agentPrompt, llmTools } from "../_shared/prompt.ts";
 import { harnessFor } from "../_shared/harness.ts";
 import { askLlm, observe } from "../_shared/observer.ts";
@@ -62,8 +62,9 @@ async function aiTurn(callId: string) {
     messages.push(msg);
     for (const tc of calls) {
       let result: any;
+      let args: any = tc.function.arguments;
       try {
-        const args = JSON.parse(tc.function.arguments || "{}");
+        args = JSON.parse(tc.function.arguments || "{}");
         if (tc.function.name === "transfer_to_admin") {
           if (canHandOff(await loadSettings(business))) {
             await db.from("calls").update({ mode: "transferring" }).eq("id", callId);
@@ -80,6 +81,7 @@ async function aiTurn(callId: string) {
       } catch (e) {
         result = { error: (e as Error).message };
       }
+      await logTool(callId, tc.function.name, args, result);
       messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) });
     }
   }

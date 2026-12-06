@@ -6,6 +6,7 @@ import { useApp } from '@/store/app';
 import { loadHarness, saveHarness } from '@/store/actions';
 import { useI18n, type TKey } from '@/i18n';
 import { cn } from '@/lib/cn';
+import { usePlatformAdmin, useRole } from '@/hooks';
 import { usePhoneOpen } from '@/hooks';
 import { Badge, Button, Card, CardHeader, Empty, Field, Input, Segmented, Switch, Textarea } from '@/components/ui';
 import type { Harness, SilenceReaction } from '@/types';
@@ -119,7 +120,11 @@ export function HarnessEditor() {
   const mode = useApp(s => s.mode);
   const business = useApp(s => s.business)!;
   const { config } = useDraft();
-  const [scope, setScope] = useState<'shared' | 'business'>('shared');
+  const platform = usePlatformAdmin();
+  const owner = useRole() === 'owner';
+  // The shared harness is for platform administrators; an owner changes only their business.
+  const [chosen, setScope] = useState<'shared' | 'business'>('shared');
+  const scope = platform ? chosen : 'business';
   const [loaded, setLoaded] = useState<{ defaults: Harness; shared: Obj } | null>(null);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<Obj | null>(null);  // shared harness being edited
@@ -164,8 +169,10 @@ export function HarnessEditor() {
   return (
     <div className="grid gap-4 pb-16">
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented<'shared' | 'business'> value={scope} onChange={setScope}
-          options={[{ value: 'shared', label: t('harness.shared') }, { value: 'business', label: t('harness.business', { name: bizName }) }]} />
+        {platform && (
+          <Segmented<'shared' | 'business'> value={scope} onChange={setScope}
+            options={[{ value: 'shared', label: t('harness.shared') }, { value: 'business', label: t('harness.business', { name: bizName }) }]} />
+        )}
         <div className="ml-auto flex gap-2">
           <Button variant="ghost" onClick={() => setPreview(true)}><Eye />{t('preview.title')}</Button>
           {scope === 'shared' && <HistoryButton business="*" onRestored={load} />}
@@ -173,6 +180,7 @@ export function HarnessEditor() {
       </div>
       <p className="text-[13px] leading-relaxed text-muted">{scope === 'shared' ? t('harness.sharedHelp') : t('harness.businessHelp')}</p>
 
+      <fieldset disabled={!owner} className="m-0 grid min-w-0 gap-4 border-0 p-0">
       {GROUPS.map(g => (
         <Card key={g.title}>
           <CardHeader icon={g.icon} title={t(g.title)} />
@@ -211,6 +219,7 @@ export function HarnessEditor() {
           </div>
         </Card>
       ))}
+      </fieldset>
 
       {scope === 'shared' && (
         <div className={cn('pointer-events-none sticky z-20 flex justify-end', phoneOpen ? 'bottom-4' : 'bottom-20')}>

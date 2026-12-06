@@ -453,3 +453,51 @@ The `crm-api` Edge Function lets another system book appointments of a business.
 `catalog`, `free_slots`, `book`, `status`, `cancel` (contract in `supabase/functions/crm-api/index.ts`). A booking gets
 status Filled, the same free-slot rules as the AI assistant and the usual notifications; it is not blocked by Copilot
 mode. Without the `CRM_API_KEY` secret the function answers 503.
+
+### 10.9 Users and roles
+
+Users sign in to the desk with Google, Microsoft or Facebook (OAuth through Supabase Auth). Roles are per business
+(`business_users`):
+
+| Role | May do |
+|---|---|
+| Owner (exactly one per business) | Everything an admin does; AI settings (operation mode, notifications, script, rules, harness overrides), business data (profile, staff, services, knowledge base), version history, users (adds and removes admins by email) |
+| Admin | The daily work: conversations, take over, chats, bookings and their statuses, tasks and call-backs, own availability, softphone |
+| Platform administrator (`platform_admins`) | Creates, archives and deletes businesses, sets the owner of a business, the shared agent harness, the switch below |
+
+- Platform administrators: the emails in the `SUPERADMIN_EMAILS` secret (comma-separated) become platform
+  administrators when they sign in.
+- The switch "Outsiders can read the data" (`platform_settings.public_read`, Users page of a platform administrator):
+  on = anyone with the desk address reads all data, as in the demo; off = only the users of a business (RLS).
+  Changes always need a signed-in user with the right role. The default is on.
+- The customer call and chat pages need no sign-in: they read only their own conversation (Broadcast topic
+  `call:<id>` and the `visitor_call` function).
+- `ADMIN_PIN` stays a service key (pg_cron reminders, the old pages, the customer phone page for fake calls) with the
+  rights of a platform administrator. The new desk does not ask for it. The old pages (`docs/`, `crm-demo-local`,
+  `crm-demo-tx`) read the tables with the anon key, so they work only while the switch is on.
+
+Setup:
+1. Supabase → Authentication → Providers: turn on Google, Azure (Microsoft) and Facebook with their client IDs and
+   secrets. Authentication → URL Configuration: add the desk address (`https://ice-propelled-inc.github.io/crm-demo/desk/**`)
+   to the redirect URLs.
+2. `npx supabase secrets set SUPERADMIN_EMAILS=<your email>`.
+3. Sign in, open each business → Users → set its owner. The owner adds the admins.
+4. When everyone can sign in, turn the switch off.
+5. Fewer buttons: `authProviders` in `docs/desk/config.js`.
+
+### 10.10 Transcript export
+
+AI assistant → **Transcripts** (Live, the business owner): choose the days (the business time zone, the last 30 days
+by default) and download every call and chat of the period:
+
+- **Markdown**: the current phone and chat prompts, then each conversation with its facts (phone, duration, outcome,
+  handoff reason, funnel stage, collected fields, appointments) and the transcript, where the AI assistant's tool calls
+  (arguments and result) stand between the lines. Paste it into Claude to find where the assistant goes wrong and what
+  to change in the script, rules and harness.
+- **JSON**: the same with every field (tool results are not shortened).
+
+Backend: admin action `transcripts { business, from, to }` (owner); at most 5000 conversations per export. Tool calls
+are kept in the table `call_tools` (migration `20261207000000_call_tools.sql`, written by `vapi-webhook` and `chat`);
+conversations before it have no tool calls in the export. Phone numbers are masked on the server: only the first 3 and the last 4 digits stay, the
+others become `*` (`+141****1234`). This covers the phone of the conversation, fields named like "phone" (collected
+fields, appointments, tool arguments) and numbers of 10 to 15 digits written in messages and tool results.

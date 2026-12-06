@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import { t } from '@/i18n';
 import { callFn } from '@/live/api';
 import type { Message } from '@/types';
-import { customerClient } from './client';
+import { customerClient, loadCall, watchCall } from './client';
 
 export type ChatMode = 'ringing' | 'ai' | 'admin' | 'transferring' | 'ended' | null;
 
@@ -48,17 +48,12 @@ async function start() {
   const out = await callFn<{ call_id: string; mode: ChatMode; wait_sec?: number }>('chat', { action: 'start', business: S.business });
   ui({ callId: out.call_id });
   S.wait = out.wait_sec || 30;
-  S.ch = sb.channel(`chat-${out.call_id}`)
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_messages', filter: `call_id=eq.${out.call_id}` },
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (p: any) => p.new && addMessage(p.new))
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'calls', filter: `id=eq.${out.call_id}` },
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (p: any) => p.new && setMode(p.new.status === 'ended' ? 'ended' : p.new.mode))
-    .subscribe();
+  S.ch = watchCall(out.call_id, {
+    message: addMessage,
+    call: c => setMode(c.status === 'ended' ? 'ended' : c.mode),
+  });
   // Messages written before the subscription was ready (the AI greeting).
-  const { data } = await sb.from('call_messages').select('*').eq('call_id', out.call_id).order('created_at');
-  (data || []).forEach(addMessage);
+  (await loadCall(out.call_id)).messages.forEach(addMessage);
   setMode(out.mode);
 }
 

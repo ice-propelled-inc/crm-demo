@@ -2,7 +2,7 @@
 // Vapi Server URL: live transcript, call status, tool calls and the end-of-call report.
 // Configure the assistant's server URL to <functions>/vapi-webhook?biz=<business set> with the header
 // x-vapi-secret = VAPI_SECRET (scripts/deploy_vapi_assistant.py does this).
-import { db, digits, env, json, normBiz, systemMessage } from "../_shared/common.ts";
+import { db, digits, env, json, logTool, normBiz, systemMessage } from "../_shared/common.ts";
 import { runTool } from "../_shared/tools.ts";
 
 // Find the call row created by twilio-voice (matched by caller number) or fake-call (by metadata), or create one.
@@ -54,6 +54,7 @@ async function handleToolCalls(msg: any, business: string) {
       console.error(name, e);
       result = { error: (e as Error).message };
     }
+    await logTool(callId, name, args, result);
     results.push({ toolCallId: tc.id, result: JSON.stringify(result) });
   }
   return { results };

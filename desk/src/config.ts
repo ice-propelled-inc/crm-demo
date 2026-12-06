@@ -19,6 +19,8 @@ export interface DemoConfig {
   defaultLanguage?: string;
   callerDefaultPhone?: string;
   publicUrl?: string;
+  /** OAuth sign-in buttons: google, azure (Microsoft), facebook. Default: all three. */
+  authProviders?: string[];
 }
 
 declare global {

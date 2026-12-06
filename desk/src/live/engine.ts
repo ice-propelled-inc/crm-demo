@@ -3,7 +3,8 @@
  * transcription of the administrator's calls, recordings and the built-in caller (fake call) — the same backend
  * contract as crm-demo/docs/crm-demo-local/app.js.
  */
-import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { authClient, roleIn, useAuth } from '@/live/auth';
 import { toast } from 'sonner';
 import { CFG, isLiveConfigured } from '@/config';
 import { Store, useApp, canHandOff, firstResponder } from '@/store/app';
@@ -138,9 +139,8 @@ export const Live = {
   async start() {
     if (!isLiveConfigured()) { setLiveStatus({ text: 'status.notConfigured', tone: 'amber' }); return; }
     const gen = ++this.gen;
-    this.sb = createClient(CFG.supabaseUrl!, CFG.supabaseAnonKey!, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'vm-desk' },
-    });
+    // The client with the user's session: the read rules of the database see who reads.
+    this.sb = authClient();
     setLiveStatus({ text: 'status.connecting', tone: 'amber' });
     try {
       await this.loadInitial();
@@ -154,9 +154,11 @@ export const Live = {
       return;
     }
     if (CFG.enableFakeCall) {
-      this.fake = FakeCall.join(this.sb, (ev, p) => this.onFake(ev, p).catch(e => { console.error(e); toast.error(t('toast.fakeCall', { e: e.message })); }));
+      this.fake = FakeCall.join(this.sb!, (ev, p) => this.onFake(ev, p).catch(e => { console.error(e); toast.error(t('toast.fakeCall', { e: e.message })); }));
     }
-    if (CFG.enableSoftphone) {
+    // The softphone and the phone line are for the users of the business.
+    const member = Boolean(roleIn(useAuth.getState().me, this.biz()));
+    if (CFG.enableSoftphone && member) {
       useApp.setState({ softphone: 'connecting' });
       Softphones[CFG.softphone || 'twilio'].init(this)
         .then(d => {
@@ -171,7 +173,7 @@ export const Live = {
           toast.error(t('toast.softphoneError', { e: e.message }));
         });
     }
-    if (CFG.syncPhoneLine !== false) this.syncPhoneLine();
+    if (CFG.syncPhoneLine !== false && member) this.syncPhoneLine();
   },
 
   async stop() {

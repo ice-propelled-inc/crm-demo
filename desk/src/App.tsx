@@ -6,7 +6,7 @@ import { useApp } from '@/store/app';
 import { useUi, WIDE_QUERY } from '@/store/ui';
 import { initApp } from '@/store/actions';
 import { useI18n } from '@/i18n';
-import { useMedia, usePhoneOpen } from '@/hooks';
+import { useMedia, usePhoneOpen, useRole } from '@/hooks';
 import { currentView, useRoute, type View } from '@/lib/router';
 import { Button, TipProvider } from '@/components/ui';
 import { Sidebar } from '@/components/layout/Sidebar';
@@ -24,6 +24,9 @@ import { ScheduleView } from '@/views/Schedule';
 import { Assistant } from '@/views/Assistant';
 import { BusinessData } from '@/views/BusinessData';
 import { PhonePage } from '@/views/PhonePage';
+import { Users } from '@/views/Users';
+import { LoginDialog, LoginGate } from '@/components/layout/Login';
+import { useAuth } from '@/live/auth';
 
 // The customer phone page (#/phone, caller.html, chat.html) runs without the desk engines.
 const STANDALONE = currentView() === 'phone';
@@ -38,6 +41,7 @@ function ViewSwitch({ view }: { view: View }) {
     case 'schedule': return <ScheduleView />;
     case 'assistant': return <Assistant />;
     case 'data': return <BusinessData />;
+    case 'users': return <Users />;
     default: return <Overview />;
   }
 }
@@ -76,6 +80,11 @@ function Desk() {
   const setPhoneOpen = useUi(s => s.setPhoneOpen);
   const closePhone = useCallback(() => setPhoneOpen(false), [setPhoneOpen]);
   const closeMenu = useCallback(() => setMenu(false), []);
+  // Live with the data closed to outsiders: only the users of the business see it.
+  const mode = useApp(s => s.mode);
+  const me = useAuth(s => s.me);
+  const role = useRole();
+  const blocked = mode === 'live' && !role && me !== null && !me.public_read;
   // Leaving the narrow layout closes its sheet, so it does not come back open on the next narrow width.
   useEffect(() => { if (wide) useUi.setState({ sheetOpen: false }); }, [wide]);
 
@@ -98,7 +107,7 @@ function Desk() {
             transition={{ duration: 0.2, ease: 'easeOut' }}
             className="mx-auto w-full max-w-[1480px] px-4 pt-5 pb-24 sm:px-6 lg:pt-6"
           >
-            <ViewSwitch view={view} />
+            {blocked ? <LoginGate /> : <ViewSwitch view={view} />}
           </motion.div>
         </main>
       </div>
@@ -161,6 +170,7 @@ export function App() {
     <TipProvider delayDuration={250}>
       {!ready ? <Splash error={loadError} /> : STANDALONE || view === 'phone' ? <PhonePage /> : <Desk />}
       <PinDialog />
+      <LoginDialog />
       <QrDialog />
       <Toaster theme={theme} position="bottom-center" richColors closeButton toastOptions={{ className: 'font-sans' }} />
     </TipProvider>

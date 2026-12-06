@@ -1,11 +1,11 @@
 /* AI assistant: operation mode, routing, guardrails and customer notifications. */
 import { useState } from 'react';
-import { Bell, Check, Cpu, Eye, Route, ScrollText, Sparkles, Timer as TimerIcon } from 'lucide-react';
+import { Bell, Check, Cpu, Eye, MessagesSquare, Route, ScrollText, Sparkles, Timer as TimerIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp, canHandOff, firstResponder } from '@/store/app';
 import { saveSettings } from '@/store/actions';
 import { useI18n } from '@/i18n';
-import { useLabels } from '@/hooks';
+import { useLabels, useRole } from '@/hooks';
 import { lower } from '@/lib/labels';
 import { clone } from '@/lib/settings';
 import { cn } from '@/lib/cn';
@@ -13,9 +13,10 @@ import { Badge, Button, Card, CardHeader, Input, PageHead, Segmented, Select, Sw
 import type { Availability, NotificationSettings, OperationMode } from '@/types';
 import { AgentEditor } from './AgentEditor';
 import { HarnessEditor } from './HarnessEditor';
+import { TranscriptExport } from './TranscriptExport';
 import { DataSaveBar, HistoryButton, PromptPreview } from './dataTools';
 
-type Tab = 'mode' | 'script' | 'harness';
+type Tab = 'mode' | 'script' | 'harness' | 'transcripts';
 
 const MODES: OperationMode[] = ['copilot', 'overflow', 'autonomous'];
 const EVENTS = ['booked', 'rescheduled', 'cancelled', 'reminder'] as const;
@@ -28,6 +29,7 @@ export function Assistant() {
   const mode = useApp(s => s.mode);
   const business = useApp(s => s.business)!;
   const [tab, setTab] = useState<Tab>('mode');
+  const owner = useRole() === 'owner';
   const [preview, setPreview] = useState(false);
   const [draft, setDraft] = useState<NotificationSettings | null>(null);
   const n = draft || settings.notifications;
@@ -60,7 +62,7 @@ export function Assistant() {
 
   return (
     <div className="grid gap-4">
-      <PageHead title={t('asst.title')} sub={t('asst.sub', { customer: lower(L('customer')) })} actions={tab === 'script' && mode === 'live' && (
+      <PageHead title={t('asst.title')} sub={t('asst.sub', { customer: lower(L('customer')) })} actions={!owner ? <Badge tone="violet">{t('role.readOnly')}</Badge> : tab === 'script' && mode === 'live' && (
         <>
           <HistoryButton business={business.id} />
           <Button variant="ghost" onClick={() => setPreview(true)}><Eye />{t('preview.title')}</Button>
@@ -71,10 +73,12 @@ export function Assistant() {
         { value: 'mode', label: t('asst.tab.mode'), icon: <Sparkles /> },
         { value: 'script', label: t('asst.tab.script'), icon: <ScrollText /> },
         { value: 'harness', label: t('asst.tab.harness'), icon: <Cpu /> },
+        { value: 'transcripts', label: t('asst.tab.transcripts'), icon: <MessagesSquare /> },
       ]} />
 
-      {tab === 'script' && <AgentEditor />}
+      {tab === 'script' && <fieldset disabled={!owner} className="m-0 min-w-0 border-0 p-0"><AgentEditor /></fieldset>}
       {tab === 'harness' && <HarnessEditor />}
+      {tab === 'transcripts' && <TranscriptExport />}
       <PromptPreview open={preview} onOpenChange={setPreview} />
 
       {tab === 'mode' && (<>
@@ -92,6 +96,7 @@ export function Assistant() {
                 role="radio"
                 aria-checked={on}
                 onClick={() => saveSettings({ operation_mode: id })}
+                disabled={!owner}
                 className={cn('relative rounded-xl border p-4 text-left transition focus-visible:ring-2 focus-visible:ring-teal-500/40 focus-visible:outline-none',
                   on ? 'border-teal-500/60 bg-teal-500/6 shadow-card ring-1 ring-teal-500/30' : 'border-line bg-surface hover:border-line-strong')}
               >
@@ -143,7 +148,8 @@ export function Assistant() {
 
         </div>
 
-        <Card className="self-start">
+        <fieldset disabled={!owner} className="m-0 min-w-0 self-start border-0 p-0">
+        <Card>
           <CardHeader icon={<Bell />} title={t('asst.notifications')}
             right={<Badge tone={n.channel === 'off' ? 'gray' : 'green'}>{n.channel === 'off' ? t('asst.off') : n.channel.toUpperCase()}</Badge>} />
           <div className="grid gap-4 px-4 pb-4">
@@ -187,9 +193,10 @@ export function Assistant() {
             </div>
           </div>
         </Card>
+        </fieldset>
       </div>
       </>)}
-      {tab !== 'mode' && <DataSaveBar />}
+      {(tab === 'script' || tab === 'harness') && owner && <DataSaveBar />}
     </div>
   );
 }

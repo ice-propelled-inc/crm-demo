@@ -8,7 +8,8 @@
 //   transfer  { call_id }                 the AI hands the call over, ring the administrator again
 //   no-answer { call_id } -> { say }      the administrator missed the transfer: Draft, call back later
 //   end       { call_id }                 the call ended
-import { callBusiness, canHandOff, CORS, db, firstResponder, json, loadConfig, loadConfigForCall, loadSettings, normBiz, pinError, systemMessage } from "../_shared/common.ts";
+import { callBusiness, canHandOff, CORS, db, firstResponder, json, loadConfig, loadConfigForCall, loadSettings, normBiz, systemMessage } from "../_shared/common.ts";
+import { deniedResponse, requireAnyBusiness, whoIs } from "../_shared/auth.ts";
 import { callbackTask, ensureDraft } from "../_shared/tools.ts";
 
 async function markEnded(callId: string, outcome?: string) {
@@ -24,8 +25,10 @@ async function markEnded(callId: string, outcome?: string) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
-  const denied = pinError(req);
-  if (denied) return denied;
+  // The customer phone page sends ADMIN_PIN; the desk's own caller, the user's session. Without ADMIN_PIN: open.
+  if (Deno.env.get("ADMIN_PIN")) {
+    try { await requireAnyBusiness(await whoIs(req)); } catch (e) { const d = deniedResponse(e); if (d) return d; throw e; }
+  }
 
   try {
     const { action, call_id: callId, phone, business } = await req.json();

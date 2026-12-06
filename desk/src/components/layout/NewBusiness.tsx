@@ -20,6 +20,7 @@ export function NewBusinessDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [idTouched, setIdTouched] = useState(false);
   const [from, setFrom] = useState('');
   const [icon, setIcon] = useState('');
+  const [ownerEmail, setOwnerEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const name = (b: { label: string; label_ru?: string | null }) => (lang === 'ru' && b.label_ru) || b.label;
   const theId = idTouched ? id : slug(label);
@@ -27,11 +28,14 @@ export function NewBusinessDialog({ open, onOpenChange }: { open: boolean; onOpe
 
   const submit = async () => {
     setBusy(true);
-    const ok = await createBusiness({ id: theId, label: label.trim(), label_ru: labelRu.trim() || undefined, icon: icon || undefined, from: template });
+    const ok = await createBusiness({
+      id: theId, label: label.trim(), label_ru: labelRu.trim() || undefined, icon: icon || undefined, from: template,
+      owner_email: ownerEmail.trim().toLowerCase(),
+    });
     setBusy(false);
     if (ok) {
       onOpenChange(false);
-      setLabel(''); setLabelRu(''); setId(''); setIdTouched(false); setIcon('');
+      setLabel(''); setLabelRu(''); setId(''); setIdTouched(false); setIcon(''); setOwnerEmail('');
     }
   };
 
@@ -53,6 +57,9 @@ export function NewBusinessDialog({ open, onOpenChange }: { open: boolean; onOpe
             </Select>
           </Field>
         </div>
+        <Field label={t('biz.ownerEmail')} hint={t('biz.ownerHelp')}>
+          <Input type="email" value={ownerEmail} placeholder="owner@example.com" onChange={e => setOwnerEmail(e.target.value)} />
+        </Field>
         <Field label={t('biz.template')} hint={t('biz.templateHelp')}>
           <Select value={template} onChange={e => setFrom(e.target.value)}>
             {businesses.map(b => <option key={b.id} value={b.id}>{name(b)}</option>)}
@@ -60,7 +67,7 @@ export function NewBusinessDialog({ open, onOpenChange }: { open: boolean; onOpe
         </Field>
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
-          <Button variant="primary" disabled={busy || !label.trim() || !/^[a-z0-9_-]{1,32}$/.test(theId)} onClick={submit}>
+          <Button variant="primary" disabled={busy || !label.trim() || !/^[a-z0-9_-]{1,32}$/.test(theId) || !ownerEmail.includes('@')} onClick={submit}>
             <Plus />{busy ? t('biz.creating') : t('biz.create')}
           </Button>
         </div>

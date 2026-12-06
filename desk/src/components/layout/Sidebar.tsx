@@ -1,14 +1,14 @@
 import { DropdownMenu } from 'radix-ui';
 import {
   AudioLines, CalendarDays, Check, ChevronsUpDown, Database, LayoutDashboard, ListChecks, MessagesSquare,
-  MessageSquareText, PhoneCall, Plus, QrCode, Sparkles, ClipboardList,
+  MessageSquareText, PhoneCall, Plus, QrCode, Sparkles, ClipboardList, UsersRound,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useApp } from '@/store/app';
 import { useUi } from '@/store/ui';
 import { openBusiness, saveSettings } from '@/store/actions';
 import { useI18n } from '@/i18n';
-import { useLabels } from '@/hooks';
+import { useLabels, usePlatformAdmin, useRole } from '@/hooks';
 import { useRoute, type View } from '@/lib/router';
 import { cn } from '@/lib/cn';
 import { Avatar, Segmented } from '@/components/ui';
@@ -54,7 +54,7 @@ export function BusinessSwitcher() {
   const business = useApp(s => s.business);
   const businesses = useApp(s => s.businesses);
   const config = useApp(s => s.config);
-  const mode = useApp(s => s.mode);
+  const platform = usePlatformAdmin();
   const [adding, setAdding] = useState(false);
   if (!business || !config) return null;
   const name = (b: typeof business) => (lang === 'ru' && b.label_ru) || b.label;
@@ -85,7 +85,7 @@ export function BusinessSwitcher() {
               {b.id === business.id && <Check className="size-4 text-teal-600 dark:text-teal-400" />}
             </DropdownMenu.Item>
           ))}
-          {mode === 'live' && (
+          {platform && (
             <>
               <DropdownMenu.Separator className="my-1 h-px bg-line" />
               <DropdownMenu.Item
@@ -116,6 +116,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const setPhoneOpen = useUi(s => s.setPhoneOpen);
   const setPhoneTab = useUi(s => s.setPhoneTab);
   const setQrOpen = useUi(s => s.setQrOpen);
+  const role = useRole();
 
   const live = Object.values(calls).filter(c => c.status !== 'ended').length;
   const open = Object.values(tasks).filter(tk => tk.status === 'pending' || tk.status === 'acknowledged');
@@ -148,6 +149,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <Group title={t('nav.group.config')}>
           <NavItem view="assistant" icon={<Sparkles />} current={view} onNavigate={onNavigate}>{t('nav.assistant')}</NavItem>
           <NavItem view="data" icon={<Database />} current={view} onNavigate={onNavigate}>{t('nav.data', { business: L('business') })}</NavItem>
+          {mode === 'live' && role === 'owner' && <NavItem view="users" icon={<UsersRound />} current={view} onNavigate={onNavigate}>{t('nav.users')}</NavItem>}
         </Group>
         <Group title={t('nav.group.sim')}>
           <button onClick={() => openPhone('call')} className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] font-medium text-fg-2 transition-colors hover:bg-surface-3/70 hover:text-fg [&_svg]:size-[17px]">

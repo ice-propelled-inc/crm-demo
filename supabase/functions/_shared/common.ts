@@ -33,7 +33,13 @@ export async function systemMessage(callId: string, text: string) {
   await db.from("call_messages").insert({ call_id: callId, speaker: "system", text });
 }
 
-export const digits = (phone?: string | null) => (phone || "").replace(/\D/g, "").slice(-10);
+// A tool call of the AI assistant, kept for the transcript export. Never fails the call itself.
+export async function logTool(callId: string, name: string, args: unknown, result: unknown) {
+  const { error } = await db.from("call_tools").insert({ call_id: callId, name: String(name || "?"), args: args ?? {}, result: result ?? null });
+  if (error) console.warn("call_tools:", error.message);
+}
+
+export const digits =(phone?: string | null) => (phone || "").replace(/\D/g, "").slice(-10);
 
 // Business set id: "dental" (docs/ root) or a folder in docs/crm-demo-local/businesses.
 export const normBiz = (b?: string | null) => (b && /^[a-z0-9_-]{1,32}$/.test(b) ? b : "dental");

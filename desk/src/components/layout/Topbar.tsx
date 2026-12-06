@@ -5,9 +5,10 @@ import { useUi } from '@/store/ui';
 import { saveSettings, switchMode } from '@/store/actions';
 import { Live } from '@/live/engine';
 import { useI18n } from '@/i18n';
-import { usePhoneOpen } from '@/hooks';
+import { usePhoneOpen, useRole } from '@/hooks';
 import { demoEnabled, isLiveConfigured } from '@/config';
 import { cn } from '@/lib/cn';
+import { UserMenu } from '@/components/layout/Login';
 import { Badge, Button, Segmented, Tip, type Tone } from '@/components/ui';
 import type { DataMode, OperationMode, StatusBadge } from '@/types';
 
@@ -42,6 +43,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
   const settings = useApp(s => s.settings);
   const { lang, setLang, theme, setTheme, setPhoneOpen } = useUi();
   const phoneOpen = usePhoneOpen();
+  const owner = useRole() === 'owner';
 
   const modes: { value: DataMode; label: string; icon: ReactNode; title: string; disabled?: boolean }[] = [
     { value: 'live', label: t('mode.live'), icon: <Radio />, title: isLiveConfigured() ? t('mode.live.hint') : t('mode.live.notConfigured'), disabled: !isLiveConfigured() },
@@ -79,6 +81,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
           <select
             value={settings.operation_mode}
             onChange={e => saveSettings({ operation_mode: e.target.value as OperationMode })}
+            disabled={!owner}
             aria-label={t('asst.mode')}
             title={t('asst.mode')}
             className="h-8 cursor-pointer rounded-lg border border-line bg-surface px-2 text-[13px] font-medium text-fg shadow-card outline-none focus:ring-2 focus:ring-teal-500/30"
@@ -87,6 +90,8 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
           </select>
         </label>
       )}
+
+      <UserMenu />
 
       <Tip content={t('lang.toggle')} side="bottom">
         <Button variant="ghost" size="sm" className="w-11 px-0 font-semibold tracking-wide" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>

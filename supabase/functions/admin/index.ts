@@ -1,5 +1,15 @@
 // deno-lint-ignore-file no-explicit-any
-// Administrator actions from the page (POST JSON, admin PIN):
+// Actions of the desk (POST JSON). Who may call them: the signed-in user's role in the business (owner or
+// admin, business_users), a platform administrator, or a service caller with ADMIN_PIN (see _shared/auth.ts).
+//   whoami      {}                              the signed-in user, their businesses and the read switch
+//   users-list  { business }                    owner: the users of the business
+//   user-add    { business, email }             owner: add an admin
+//   user-remove { business, email }             owner: remove an admin
+//   owner-set   { business, email }             platform: the owner of the business (the old one becomes admin)
+//   platform-settings { public_read }           platform: outsiders may read the data (true) or not (false)
+// Owner: settings (operation mode, notifications), data, reset-data, history, restore, preview, harness-get.
+// Admin: settings (availability), task, chat-join, takeover, recordings, chat-end, phone-line, chat-reply.
+// Platform: harness, history/restore of "*", business-create/update/delete, reminders.
 //   settings    { business, operation_mode?, admin_availability?, notifications? }  save the AI assistant settings
 //   data        { business, config, schedule }  save business data, rebuild the prompt and push it to Vapi
 //   reset-data  { business }                    back to the seed files published with the page (a business added
@@ -7,9 +17,12 @@
 //   history     { business }                    saved versions of business data ("*": the shared harness)
 //   restore     { business, id }                save a version from the history again
 //   preview     { business, config, schedule, shared? }  the prompts the data would give (nothing is saved)
+//   transcripts { business, from, to }          owner: calls and chats of the days from..to (YYYY-MM-DD, the business
+//                                                 time zone) with messages, tool calls, outcome and the current
+//                                                 prompts, for analysing and improving the prompt
 //   harness-get {}                              the shared agent harness and the defaults in code
 //   harness     { harness }                     save the shared harness and push every business to Vapi
-//   business-create { id, label, label_ru?, icon?, from, name?, timezone?, currency? }
+//   business-create { id, label, label_ru?, icon?, from, owner_email, name?, timezone?, currency? }
 //                                               add a business: a copy of the data of "from", its own Vapi assistant
 //   business-update { business, label?, label_ru?, icon?, archived? }
 //   business-delete { business }                delete a business, its data and its Vapi assistant
@@ -22,7 +35,8 @@
 //   phone-line  { business }                    point the Vapi phone line at this business's assistant
 //   chat-reply  { call_id, text }               the administrator writes in a chat; the observer updates the live page
 //   reminders   { business? }                   send due reminders (call it from pg_cron every 15 minutes)
-import { CORS, db, dropConfigCache, env, json, loadConfig, normBiz, pinError, seedConfig, systemMessage } from "../_shared/common.ts";
+import { CORS, db, dropConfigCache, env, json, loadConfig, normBiz, seedConfig, systemMessage } from "../_shared/common.ts";
+import { businessOfCall, Denied, deniedResponse, requirePlatform, requireRole, whoAmI, whoIs, type Who } from "../_shared/auth.ts";
 import { agentPrompt, deleteAssistant, pushToVapi, switchPhoneLine } from "../_shared/prompt.ts";
 import { checkHarness, dropHarnessCache, HARNESS_DEFAULTS, harnessFor, mergeHarness, sharedHarness } from "../_shared/harness.ts";
 import { observe } from "../_shared/observer.ts";
@@ -151,15 +165,185 @@ async function saveHarness(harness: any, note: string) {
   return { ok: true, vapi };
 }
 
+const OWNER_ACTIONS = new Set(["data", "reset-data", "preview", "transcripts", "harness-get", "users-list", "user-add", "user-remove"]);
+const CALL_ACTIONS = new Set(["chat-join", "takeover", "recording-upload", "recording-saved", "chat-end", "chat-reply"]);
+const PLATFORM_ACTIONS = new Set(["harness", "business-create", "business-update", "business-delete", "reminders", "owner-set", "platform-settings"]);
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const cleanEmail = (v: unknown) => String(v || "").trim().toLowerCase();
+
+// Every row of a query, 1000 at a time (the REST row limit).
+async function allRows(query: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>) {
+  const out: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await query(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_EXPORT_CALLS = 5000;
+
+// The UTC moment of midnight starting a day in a time zone.
+function midnight(day: string, tz: string): string {
+  const guess = Date.parse(`${day}T00:00:00Z`);
+  let wall = guess;
+  try {
+    const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(guess));
+    const g = (t: string) => p.find((x) => x.type === t)!.value;
+    wall = Date.parse(`${g("year")}-${g("month")}-${g("day")}T${g("hour")}:${g("minute")}:${g("second")}Z`);
+  } catch { /* unknown time zone: UTC */ }
+  return new Date(guess - (wall - guess)).toISOString();
+}
+
+const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+
+// Phone numbers in the export: every digit but the first 3 and the last 4 becomes "*" (+1 416 555 1234 → +1 41* *** 1234).
+function maskPhone(v: string): string {
+  const n = (v.match(/\d/g) || []).length;
+  let i = 0;
+  return v.replace(/\d/g, (d) => (i++ < 3 || i > n - 4 ? d : "*"));
+}
+
+// Phone-like runs of 10 to 15 digits inside free text (not dates).
+const PHONE_IN_TEXT = /\+?\d[\d\s().-]{8,}\d/g;
+const maskInText = (s: string) => s.replace(PHONE_IN_TEXT, (m) => {
+  const n = (m.match(/\d/g) || []).length;
+  return n < 10 || n > 15 || /^\d{4}-\d{2}-\d{2}/.test(m) ? m : maskPhone(m);
+});
+const NOT_TEXT = /^(id|call_id|vapi_call_id|twilio_call_sid|start|end|date|time|.*_at)$/;
+
+// Every phone of a conversation: fields named like "phone", and numbers written in messages and tool calls.
+function maskPhones(v: any, key = ""): any {
+  if (typeof v === "string") return /phone/i.test(key) ? maskPhone(v) : NOT_TEXT.test(key) ? v : maskInText(v);
+  if (typeof v === "number" && /phone/i.test(key)) return maskPhone(String(v));
+  if (Array.isArray(v)) return v.map((x) => maskPhones(x, key));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, maskPhones(x, k)]));
+  return v;
+}
+
+// Calls and chats of a business on the days from..to (inclusive) with everything said and done in them.
+async function transcripts(business: string, from: string, to: string) {
+  const { config, schedule } = await loadConfig(business);
+  const tz = config.clinic?.timezone || "UTC";
+  const calls = await allRows((a, b) => db.from("calls")
+    .select("id,channel,phone,started_at,ended_at,status,mode,outcome,handoff_reason")
+    .eq("business", business).gte("started_at", midnight(from, tz)).lt("started_at", midnight(nextDay(to), tz))
+    .order("started_at").range(a, b));
+  if (calls.length > MAX_EXPORT_CALLS) throw new Denied(400, `Too many calls (${calls.length}); choose a shorter period`);
+  const ids = calls.map((c) => c.id);
+  const messages: any[] = [], tools: any[] = [], states: any[] = [], appts: any[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const part = ids.slice(i, i + 200);
+    messages.push(...await allRows((a, b) => db.from("call_messages").select("call_id,speaker,text,created_at")
+      .in("call_id", part).order("created_at").order("id").range(a, b)));
+    tools.push(...await allRows((a, b) => db.from("call_tools").select("call_id,name,args,result,created_at")
+      .in("call_id", part).order("created_at").order("id").range(a, b)));
+    states.push(...await allRows((a, b) => db.from("call_state").select("call_id,stage,script_step,fields,handoff_reason")
+      .in("call_id", part).range(a, b)));
+    appts.push(...await allRows((a, b) => db.from("appointments").select("*").in("call_id", part).range(a, b)));
+  }
+  const by = (list: any[]) => {
+    const m = new Map<string, any[]>();
+    for (const x of list) { const k = x.call_id; if (!m.has(k)) m.set(k, []); m.get(k)!.push(x); delete x.call_id; }
+    return m;
+  };
+  const msgBy = by(messages), toolBy = by(tools), apptBy = by(appts);
+  const stateBy = new Map(states.map((s) => { const k = s.call_id; delete s.call_id; return [k, s]; }));
+
+  const h = await harnessFor(config);
+  return {
+    business, name: config.clinic?.name || business, from, to, timezone: tz, exported_at: new Date().toISOString(),
+    prompts: { phone: agentPrompt(config, schedule, "phone", h), chat: agentPrompt(config, schedule, "chat", h, "(today)") },
+    calls: calls.map((c) => maskPhones({
+      ...c,
+      duration_sec: c.ended_at ? Math.round((Date.parse(c.ended_at) - Date.parse(c.started_at)) / 1000) : null,
+      state: stateBy.get(c.id) || null,
+      appointments: apptBy.get(c.id) || [],
+      messages: msgBy.get(c.id) || [],
+      tools: toolBy.get(c.id) || [],
+    })),
+  };
+}
+
+// Throws Denied when the caller may not run the action.
+async function authorize(who: Who | null, action: string, body: any, business: string) {
+  if (action === "settings") {
+    const ownerPart = body.operation_mode !== undefined || body.notifications !== undefined;
+    return requireRole(who, business, ownerPart ? "owner" : "admin");
+  }
+  if (action === "history" || action === "restore") {
+    return body.business === "*" ? requirePlatform(who) : requireRole(who, business, "owner");
+  }
+  if (OWNER_ACTIONS.has(action)) return requireRole(who, business, "owner");
+  if (PLATFORM_ACTIONS.has(action)) return requirePlatform(who);
+  if (CALL_ACTIONS.has(action)) return requireRole(who, await businessOfCall(body.call_id), "admin");
+  if (action === "phone-line") return requireRole(who, business, "admin");
+  if (action === "task") {
+    const { data } = await db.from("tasks").select("business").eq("id", String(body.id || "")).maybeSingle();
+    if (!data) throw new Denied(404, "Unknown task");
+    return requireRole(who, data.business, "admin");
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
-  const denied = pinError(req);
-  if (denied) return denied;
 
   try {
     const body = await req.json();
     const business = normBiz(body.business);
+    const who = await whoIs(req);
+    if (body.action === "whoami") return json(await whoAmI(who));
+    await authorize(who, String(body.action || ""), body, business);
     switch (body.action) {
+      case "users-list": {
+        const { data, error } = await db.from("business_users").select("email,role,created_at")
+          .eq("business", business).order("role", { ascending: false }).order("email");
+        if (error) throw new Error(error.message);
+        return json({ ok: true, users: data });
+      }
+
+      case "user-add": {
+        const email = cleanEmail(body.email);
+        if (!EMAIL.test(email)) return json({ error: "Enter an email address" }, 400);
+        const { data: old } = await db.from("business_users").select("role").eq("business", business).eq("email", email).maybeSingle();
+        if (old) return json({ error: `${email} is already the ${old.role} of this business` }, 409);
+        const { error } = await db.from("business_users").insert({ business, email, role: "admin" });
+        if (error) throw new Error(error.message);
+        return json({ ok: true });
+      }
+
+      case "user-remove": {
+        const email = cleanEmail(body.email);
+        const { data: old } = await db.from("business_users").select("role").eq("business", business).eq("email", email).maybeSingle();
+        if (!old) return json({ error: "Unknown user" }, 404);
+        if (old.role === "owner") return json({ error: "The owner cannot be removed: a platform administrator sets another owner" }, 409);
+        await db.from("business_users").delete().eq("business", business).eq("email", email);
+        return json({ ok: true });
+      }
+
+      case "owner-set": {
+        const email = cleanEmail(body.email);
+        if (!EMAIL.test(email)) return json({ error: "Enter an email address" }, 400);
+        const { data: biz } = await db.from("businesses").select("id").eq("id", business).maybeSingle();
+        if (!biz) return json({ error: "Unknown business" }, 400);
+        // Exactly one owner: the old owner stays as an admin.
+        await db.from("business_users").update({ role: "admin" }).eq("business", business).eq("role", "owner").neq("email", email);
+        const { error } = await db.from("business_users").upsert({ business, email, role: "owner" });
+        if (error) throw new Error(error.message);
+        return json({ ok: true });
+      }
+
+      case "platform-settings": {
+        if (typeof body.public_read !== "boolean") return json({ error: "public_read must be true or false" }, 400);
+        const { error } = await db.from("platform_settings")
+          .update({ public_read: body.public_read, updated_at: new Date().toISOString() }).eq("id", 1);
+        if (error) throw new Error(error.message);
+        return json({ ok: true, public_read: body.public_read });
+      }
+
       case "settings": {
         const row: Record<string, any> = { business, updated_at: new Date().toISOString() };
         if (body.operation_mode !== undefined) {
@@ -225,6 +409,12 @@ Deno.serve(async (req) => {
         return json({ ok: true, phone: agentPrompt(config, schedule, "phone", h), chat: agentPrompt(config, schedule, "chat", h, "(today)") });
       }
 
+      case "transcripts": {
+        const from = String(body.from || ""), to = String(body.to || "");
+        if (!DAY.test(from) || !DAY.test(to) || from > to) return json({ error: "from and to must be days YYYY-MM-DD, from <= to" }, 400);
+        return json({ ok: true, ...await transcripts(business, from, to) });
+      }
+
       case "harness-get":
         return json({ ok: true, defaults: HARNESS_DEFAULTS, shared: await sharedHarness() });
 
@@ -239,6 +429,8 @@ Deno.serve(async (req) => {
         const id = String(body.id || "").trim();
         if (!BIZ_ID.test(id)) return json({ error: "The id: 1-32 small Latin letters, digits, - or _" }, 400);
         if (!String(body.label || "").trim()) return json({ error: "The name is required" }, 400);
+        const ownerEmail = cleanEmail(body.owner_email);
+        if (!EMAIL.test(ownerEmail)) return json({ error: "The owner's email is required" }, 400);
         const { data: taken } = await db.from("businesses").select("id").eq("id", id).maybeSingle();
         const { data: hasData } = await db.from("business_data").select("business").eq("business", id).maybeSingle();
         if (taken || hasData) return json({ error: `Business ${id} already exists` }, 400);
@@ -259,6 +451,8 @@ Deno.serve(async (req) => {
           icon: body.icon ? String(body.icon) : null, sort: 1000,
         });
         if (error) throw new Error(error.message);
+        const { error: ownerError } = await db.from("business_users").insert({ business: id, email: ownerEmail, role: "owner" });
+        if (ownerError) throw new Error(ownerError.message);
         const vapi = await saveData(id, config, schedule, "created");
         return json({ ok: true, id, vapi });
       }
@@ -355,6 +549,8 @@ Deno.serve(async (req) => {
     }
     return json({ error: "Unknown action" }, 400);
   } catch (e) {
+    const denied = deniedResponse(e);
+    if (denied) return denied;
     console.error(e);
     return json({ error: (e as Error).message }, 500);
   }

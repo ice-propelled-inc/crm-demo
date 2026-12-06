@@ -3,6 +3,7 @@ import { useApp, schedCtx } from '@/store/app';
 import { useUi, WIDE_QUERY } from '@/store/ui';
 import { useI18n } from '@/i18n';
 import { label } from '@/lib/labels';
+import { roleIn, useAuth, type Role } from '@/live/auth';
 
 /** Re-render every `ms` (timers, countdowns). */
 export function useNow(ms = 1000, enabled = true) {
@@ -48,3 +49,17 @@ export function usePhoneOpen() {
   const wide = useMedia(WIDE_QUERY);
   return useUi(s => (wide ? s.dockOpen : s.sheetOpen));
 }
+
+/** The role of the user in the open business. Demo: owner (everything stays in the browser). */
+export function useRole(): Role | null {
+  const mode = useApp(s => s.mode);
+  const business = useApp(s => s.business?.id);
+  const me = useAuth(s => s.me);
+  return mode === 'demo' ? 'owner' : roleIn(me, business);
+}
+
+export const usePlatformAdmin = () => {
+  const mode = useApp(s => s.mode);
+  const me = useAuth(s => s.me);
+  return mode === 'live' && Boolean(me?.platform_admin);
+};

@@ -2,9 +2,9 @@
 import { useSyncExternalStore } from 'react';
 
 export type View =
-  | 'overview' | 'live' | 'conversations' | 'tasks' | 'appointments' | 'schedule' | 'assistant' | 'data' | 'phone';
+  | 'overview' | 'live' | 'conversations' | 'tasks' | 'appointments' | 'schedule' | 'assistant' | 'data' | 'users' | 'phone';
 
-const VIEWS: View[] = ['overview', 'live', 'conversations', 'tasks', 'appointments', 'schedule', 'assistant', 'data', 'phone'];
+const VIEWS: View[] = ['overview', 'live', 'conversations', 'tasks', 'appointments', 'schedule', 'assistant', 'data', 'users', 'phone'];
 
 const current = () => location.hash.replace(/^#\/?/, '');
 const subscribe = (cb: () => void) => { window.addEventListener('hashchange', cb); return () => window.removeEventListener('hashchange', cb); };

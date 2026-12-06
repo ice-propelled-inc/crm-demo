@@ -32,5 +32,8 @@ window.DEMO_CONFIG = {
   defaultBusiness: "dental",
   defaultLanguage: "",       // "" = browser language, or "en" / "ru"
   callerDefaultPhone: "+1 416 555 0123",
-  publicUrl: ""              // address for the QR code (where this interface is deployed); "" = the current address
+  publicUrl: "",             // address for the QR code (where this interface is deployed); "" = the current address
+  // Sign-in buttons (OAuth through Supabase Auth): "google", "azure" (Microsoft), "facebook". Turn each provider on
+  // in Supabase → Authentication → Providers and add this page's address to the redirect URLs.
+  authProviders: ["google", "azure", "facebook"]
 };

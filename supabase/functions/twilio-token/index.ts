@@ -1,5 +1,6 @@
 // Twilio Voice access token for the admin softphone (identity "admin", incoming calls only).
-import { CORS, env, json, pinError } from "../_shared/common.ts";
+import { CORS, env, json } from "../_shared/common.ts";
+import { deniedResponse, requireAnyBusiness, whoIs } from "../_shared/auth.ts";
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const enc = (o: unknown) => b64url(new TextEncoder().encode(JSON.stringify(o)));
@@ -21,8 +22,8 @@ async function accessToken(identity: string): Promise<string> {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
-  const denied = pinError(req);
-  if (denied) return denied;
+  // The softphone and speech tokens: users of a business (or the ADMIN_PIN service caller).
+  try { await requireAnyBusiness(await whoIs(req)); } catch (e) { const d = deniedResponse(e); if (d) return d; throw e; }
   try {
     return json({ token: await accessToken("admin") });
   } catch (e) {

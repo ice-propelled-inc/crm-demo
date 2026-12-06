@@ -4,7 +4,7 @@ import { Archive, BookOpen, Building2, Clock, Plus, RotateCcw, Tags, Trash2, Use
 import { useApp } from '@/store/app';
 import { archiveBusiness, deleteBusiness, resetBusinessData } from '@/store/actions';
 import { useI18n } from '@/i18n';
-import { useLabels } from '@/hooks';
+import { useLabels, usePlatformAdmin, useRole } from '@/hooks';
 import { LABEL_DEFAULTS } from '@/lib/labels';
 import { DAYS, WEEK } from '@/lib/time';
 import { cn } from '@/lib/cn';
@@ -55,6 +55,8 @@ export function BusinessData() {
   const c = d.config, s = d.schedule;
   const specialities = [...new Set(s.doctors.map(x => x.speciality).filter(Boolean))];
   const live = mode === 'live';
+  const owner = useRole() === 'owner';
+  const platform = usePlatformAdmin();
 
   return (
     <div className="pb-16">
@@ -63,10 +65,11 @@ export function BusinessData() {
         sub={mode === 'live' ? t('data.subLive') : t('data.sub')}
         actions={
           <>
-            {live && <HistoryButton business={business.id} />}
-            <Button variant="ghost" onClick={() => setConfirmReset(true)}><RotateCcw />{t('data.reset')}</Button>
-            {live && business.id !== 'dental' && <Button variant="ghost" onClick={() => setConfirm('archive')}><Archive />{t('biz.archive')}</Button>}
-            {live && business.id !== 'dental' && <Button variant="ghost" className="text-rose-600" onClick={() => setConfirm('delete')}><Trash2 />{t('biz.delete')}</Button>}
+            {!owner && <Badge tone="violet">{t('role.readOnly')}</Badge>}
+            {live && owner && <HistoryButton business={business.id} />}
+            {owner && <Button variant="ghost" onClick={() => setConfirmReset(true)}><RotateCcw />{t('data.reset')}</Button>}
+            {platform && business.id !== 'dental' && <Button variant="ghost" onClick={() => setConfirm('archive')}><Archive />{t('biz.archive')}</Button>}
+            {platform && business.id !== 'dental' && <Button variant="ghost" className="text-rose-600" onClick={() => setConfirm('delete')}><Trash2 />{t('biz.delete')}</Button>}
           </>
         }
       />
@@ -83,6 +86,8 @@ export function BusinessData() {
         ]}
       />
 
+      {/* Only the owner edits: for the others every field and button below is disabled. */}
+      <fieldset disabled={!owner} className="m-0 min-w-0 border-0 p-0">
       {tab === 'profile' && (
         <div className="grid gap-4 @4xl:grid-cols-2">
           <Card>
@@ -243,7 +248,9 @@ export function BusinessData() {
         </Card>
       )}
 
-      <DataSaveBar />
+      </fieldset>
+
+      {owner && <DataSaveBar />}
 
       <Modal open={confirmReset} onOpenChange={setConfirmReset} title={t('data.reset')} description={t('data.resetConfirm')}>
         <div className="flex justify-end gap-2">
