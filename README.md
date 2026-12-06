@@ -1,6 +1,6 @@
 # AI-chat-helper
 
-AI-chat-helper is an AI module that communicates with clients for a CRM. It answers clients in Instagram and in the Jivo website live chat. It creates, tracks and cancels orders through the CRM API and webhooks. When necessary, it sends a WhatsApp notification to a human operator. The operator then answers the client in the operator chat.
+AI-chat-helper is an AI module that communicates with clients for a CRM. It answers clients in Instagram and in the Jivo website live chat. It creates, monitors and cancels orders through the CRM API and webhooks. When necessary, it sends a WhatsApp notification to a human operator. Then the operator gives answers to the client in the operator chat.
 
 The module operates with all CRMs. Each CRM connects through an adapter. The module operates with all types of business. The catalog ("menu") can contain all types of goods or services.
 
@@ -11,13 +11,13 @@ This document is for developers and DevOps engineers.
 ## Functions
 
 - **Channels**: Instagram Direct (Meta Instagram API with Instagram Login) and the Jivo website live chat (Jivo Bot API).
-- **Tidio is not supported**: the public Tidio API has no webhook for a visitor message in live chat and no endpoint for a bot reply. Only tickets have a reply endpoint. Refer to *Open items*.
-- **Order operations**: The module creates, tracks and cancels orders through a CRM adapter. The CRM gives a payment link for each new order. The bot shows the link to the client. The CRM sends order status changes to the module through a webhook. The bot tells the client about each change.
+- **Tidio**: The module cannot use Tidio. The public Tidio API has no webhook for a visitor message in live chat. It also has no endpoint for a bot reply. Only tickets have a reply endpoint. Refer to *Open items*.
+- **Order operations**: The module creates, monitors and cancels orders through a CRM adapter. The CRM gives a payment link for each new order. The bot shows the link to the client. The CRM sends order status changes to the module through a webhook. The bot tells the client about each change.
 - **AI behavior that you can configure**: harness prompts, tone of voice, topic restriction level, catalog data source and reply delays that look human. You set all of these in the admin panel.
 - **Human handoff**: The module sends a WhatsApp notification to an operator from the operator pool. The notification contains a link to the operator chat. The operator talks to the client in the operator chat. When the operator sends `/out-to-AI`, the AI continues the conversation.
-- **Agent memory**: The module keeps the dialogs in Postgres with pgvector. This includes the handoff transcripts. The module uses pgvector for semantic search of the past dialogs.
+- **Agent memory**: The module keeps the dialogs in Postgres. The dialogs include the handoff transcripts. The module uses pgvector for semantic search of the past dialogs.
 - **Languages**: English and French. You can add more languages as language packs.
-- **Examples from a dataset**: The module learns tone of voice and new languages from example dialogs. During operation, it gets the applicable examples from a dataset. It uses them as few-shot examples. The module does not fine-tune the model. Thus it operates with all model providers.
+- **Examples from a dataset**: The module gets the tone of voice and new languages from example dialogs. During operation, it gets the applicable examples from a dataset. It uses these examples as few-shot examples. The module does not fine-tune the model. Thus the module operates with all model providers.
 
 ---
 
@@ -63,9 +63,9 @@ The harness prompts are a set of prompt templates. Each prompt has an English ve
 |---|---|
 | `system` | The main role, the rules and the tool-use policy |
 | `greeting` | The first reply in a new conversation |
-| `fallback` | The reply when the bot does not understand the request, or cannot do it |
+| `fallback` | The reply when the bot does not know what the client wants, or when the bot cannot do the task |
 | `escalation` | The text for the handoff to a human |
-| `order_confirmation` | It gives a summary of the order. It asks the client to confirm before the module creates or cancels the order. |
+| `order_confirmation` | It gives a summary of the order. It tells the client to confirm the order before the module creates or cancels the order. |
 | `sales_funnel.<stage>` | The instructions for each stage of the sales funnel. You can change the stages. Default stages: greeting → needs discovery → offer → order → payment → status change notifications → feedback collection. |
 
 ### 2. Catalog ("menu") data source
@@ -80,7 +80,7 @@ The module gets the catalog at set intervals. It keeps a copy in Postgres, with 
 ### 3. Tone of voice
 
 - **Presets**: `formal`, `friendly`, `playful`. You can add more presets.
-- **Dataset**: Load a dataset of example dialogs. During operation, the module gets the most applicable examples from pgvector. It adds them to the prompt as few-shot examples.
+- **Dataset**: Install a dataset of example dialogs. During operation, the module gets the most applicable examples from pgvector. It adds them to the prompt as few-shot examples.
 
 ### 4. Topic restriction level
 
@@ -88,7 +88,7 @@ The module gets the catalog at set intervals. It keeps a copy in Postgres, with 
 |---|---|
 | `medium` | The bot can talk about other topics for a short time. The bot moves the conversation back to the subject in a maximum of 3 messages. |
 | `high` | The bot refuses all other topics in a short reply. |
-| `strict` | The bot answers only about products and orders. |
+| `strict` | The bot speaks only about products and orders. |
 
 ### 5. Delays that look human
 
@@ -115,7 +115,7 @@ If the channel API has a "typing…" indicator, the module shows it for the full
 - Add the operators in the admin panel. Each operator is a CRM user with a WhatsApp phone number.
 - Set one or more **urgent managers**. An urgent manager is a CRM user. The module sends an urgent alert to the urgent managers when no operator accepts a handoff. For each urgent manager, set these items:
   - The phone number.
-  - The communication type: `phone_call`, `whatsapp_text`, or the two.
+  - The communication type: `phone_call`, `whatsapp_text`, or the two types.
 
 ---
 
@@ -134,7 +134,7 @@ A finished order has one of these statuses: `completed`, `cancelled`, `refunded`
 ### Status changes: special cases
 
 - **During a handoff**: The bot does not send the status message to the client. The operator chat shows the status change to the operator.
-- **Closed channel window**: Sometimes the channel cannot deliver a message. For example, the Instagram 24-hour window is closed, or the website visitor is offline.
+- **Closed channel window**: Sometimes the channel cannot send a message to the client. For example, the Instagram 24-hour window is closed, or the website visitor is offline.
   - Unfinished order: The module keeps the conversation and the status message for a minimum of 30 days. When the client writes again, the module sends the status message and continues the conversation.
   - Finished order: The module keeps the conversation with a reference to the client ID.
 - **Lost webhooks**: A worker gets the status of each unfinished order from the CRM at set intervals (`get_order_status`, default: 10 minutes). If the status changed, the module does the same steps as for a webhook.
@@ -147,8 +147,8 @@ A finished order has one of these statuses: `completed`, `cancelled`, `refunded`
 
 Each of these conditions starts a handoff:
 
-1. The client asks for a human **two times** in one conversation.
-2. The client asks for a human **with harsh words**. The module finds harsh words with a keyword list that you can configure. An AI sentiment check also finds them.
+1. The client tells the bot **two times** in one conversation that the client wants a human.
+2. The client uses **harsh words** to get a human. The module uses a keyword list to find harsh words. You can configure this list. An AI sentiment check also finds harsh words.
 3. The **confidence of the AI is less than** the limit that you set (default: 0.6).
 
 ### Procedure
@@ -157,15 +157,15 @@ Each of these conditions starts a handoff:
 2. The module selects an operator from the operator pool. If the operator does not accept in 1 minute (default), the module writes an alert to the log. Then it selects the next operator. If no operator in the pool accepts, the module sends an urgent alert to the urgent managers. At the same time, the AI continues the conversation with the client.
 3. The module sends a WhatsApp notification to the operator. The notification contains a link to the conversation in the operator chat.
 4. The operator opens the link and logs in through the CRM. The operator chat shows the conversation summary and the full history.
-5. The operator and the client talk. The operator chat sends the messages to the client channel. The client messages come to the operator chat in real time (WebSocket).
+5. The operator and the client speak in the chat. The operator chat sends the messages to the client channel. The client messages come to the operator chat in real time (WebSocket).
 6. The operator sends `/out-to-AI`. The AI continues the conversation.
-7. The module keeps the full dialog in the agent memory. This includes the handoff part.
+7. The module keeps the full dialog in the agent memory. The dialog includes the handoff part.
 
 ### WhatsApp notifications
 
 - The module uses WhatsApp only to send notifications. The dialog does not go through WhatsApp.
 - Each notification is a message that the business starts. Thus each notification must use an approved **utility template**. Meta charges for each template message.
-- **Development**: Use the `WhatsAppClient` mock. For real tests, make a Meta developer account and a Meta app with the WhatsApp product. Meta gives a free test phone number and a temporary token. You can send messages to a maximum of 5 verified phone numbers. Business verification is not necessary for this.
+- **Development**: Use the `WhatsAppClient` mock. For real tests, make a Meta developer account and a Meta app with the WhatsApp product. Meta gives a free test phone number and a temporary token. You can send messages to a maximum of 5 verified phone numbers. For these tests, business verification is not necessary.
 - **Production**: These items are necessary: business verification, a real phone number with an approved display name, a payment method, a permanent system-user token and an approved utility template.
 
 ### Urgent alerts to managers
@@ -191,8 +191,8 @@ The telephony service is behind a `TelephonyClient` interface. Thus you can repl
 
 ## Data retention
 
-- The module keeps the conversations, the agent memory and the client data for a **maximum of 3 years**. A daily job deletes older data.
-- If a client asks to delete their data or their account, the module deletes all data of that client. This includes the messages, the memory items and the embeddings. An admin starts the deletion in the admin panel.
+- The module keeps the conversations, the agent memory and the client data for a **maximum of 3 years**. A daily job removes older data.
+- If a client tells the business to remove the client data or the client account, the module removes all data of that client. This data includes the messages, the memory items and the embeddings. An admin starts the removal in the admin panel.
 - For unfinished orders, the module keeps the conversation for a minimum of 30 days. Refer to *Status changes: special cases*.
 
 ---
@@ -212,14 +212,14 @@ The module connects to the CRM through an adapter interface. This interface oper
 
 ### CRM type
 
-Each tenant has a CRM type (admin panel → Connections → CRM connection, or `--crm-type` of `create-tenant`). The type selects the adapter for the catalog and the orders. User login always uses the OAuth CRM of the tenant.
+Each tenant has a CRM type. Set it in the admin panel (Connections → CRM connection) or with `--crm-type` of `create-tenant`. The type selects the adapter for the catalog and the orders. User login always uses the OAuth CRM of the tenant.
 
 | Type | Orders | Status changes |
 |---|---|---|
 | `generic_http` | Orders of products with a payment link (`app/adapters/crm/generic_http.py`). Existing tenants have this type. | Webhook, status check |
-| `voice_assistant` | Appointments in the database of the voice assistant (crm-demo): the bot asks for the service, gets free times, then books the time with the client's name and phone (`app/adapters/crm/voice_assistant.py`). | Status check |
+| `voice_assistant` | Appointments in the database of the voice assistant (crm-demo). The bot gets the service from the client and gets the free times. Then the bot books the time with the name and the phone number of the client (`app/adapters/crm/voice_assistant.py`). | Status check |
 
-An unknown type stops the CRM adapter with an error that names the type, the tenant and the known types. The admin panel accepts only the known types.
+If the type is unknown, the CRM adapter stops with an error. The error message shows the type, the tenant and the known types. The admin panel accepts only the known types.
 
 `voice_assistant` settings:
 - **crm-api function URL**: `https://<project>.supabase.co/functions/v1/crm-api` of the voice assistant.
@@ -243,7 +243,7 @@ An unknown type stops the CRM adapter with an error that names the type, the ten
 | `/operator/ws` | Operator chat WebSocket |
 | `GET /healthz`, `GET /readyz` | Liveness and readiness probes |
 
-For all incoming webhooks, do a check of the signature or the shared secret. Do this if the provider supplies one.
+If the provider supplies a signature or a shared secret, do a check of it for all incoming webhooks.
 
 ---
 
@@ -280,7 +280,7 @@ Keep the secrets in a secret manager or in `.env`. Do not commit `.env`. The mod
 Necessary tools: Python 3.12+, Docker, GNU make, Node.js.
 
 ```bash
-cp .env.example .env          # fill in the values
+cp .env.example .env          # set the values
 make install                  # .venv with pip, and npm install for the two SPAs
 docker compose up -d db       # Postgres with pgvector (also makes the chat_test database)
 make migrate                  # Alembic migrations
@@ -301,19 +301,19 @@ Create a real tenant with `python -m app.cli create-tenant --name ... --crm-base
 | Operator chat (dev server) | `http://localhost:5174/operator/` |
 | Mock servers | `http://localhost:8090/docs` |
 
-For local development, mock services replace the CRM (OAuth included), Jivo, Instagram, WhatsApp and Twilio. The AI model is a mock until build step 11, so the bot does not answer real messages in the local stack yet. The mock CRM uses the generic contract in `app/adapters/crm/generic_http.py`. Refer to `DESCRIPTION.md` → *Development harness*.
+For local development, mock services replace the CRM (OAuth included), Jivo, Instagram, WhatsApp and Twilio. The AI model is a mock until build step 11. For that reason, the bot in the local stack does not give answers to real messages at this time. The mock CRM uses the generic contract in `app/adapters/crm/generic_http.py`. Refer to `DESCRIPTION.md` → *Development harness*.
 
 ---
 
 ## Test the bot without a paid API
 
-The admin panel has a **Test chat** tab. You write as a client on the web test channel. For each reply, the tab shows what the rules decided: the classifier output, the language, the funnel stage, the handoff check, the topic restriction, the order confirmation, the tools, the model calls, the system prompt and the reply delay. Click a client message to see the decisions of that turn.
+The admin panel has a **Test chat** tab. You write as a client on the web test channel. For each reply, the tab shows the decisions of the rules: the classifier output, the language, the funnel stage, the handoff check, the topic restriction, the order confirmation, the tools, the model calls, the system prompt and the reply delay. Click a client message to see the decisions of that turn.
 
 ### Free model options
 
 | `LLM_PROVIDER` | Result | Cost |
 |---|---|---|
-| `mock` (default) | Offline model. It does not understand text: the classification is neutral and the reply repeats the client message. Use it to check the flow. | Free |
+| `mock` (default) | Offline model. It does not read the meaning of the text. The classification is neutral, and the reply repeats the client message. Use it to examine the flow. | Free |
 | `openai_compat` + Ollama | Real answers from a local model on this computer. Without a GPU, one reply takes approximately 30–90 s. | Free, private |
 | `openai_compat` + Gemini or Groq free tier | Real answers, fast. The provider sets rate limits, and it can use free-tier data. | Free tier |
 
@@ -343,7 +343,7 @@ EMBEDDING_MODEL=mxbai-embed-large
 LLM_REASONING_EFFORT=none
 ```
 
-`LLM_REASONING_EFFORT=none` switches off the "thinking" of `qwen3`. On a CPU, one model call then takes approximately 10 s, not 55 s.
+`LLM_REASONING_EFFORT=none` stops the "thinking" of `qwen3`. Then, on a CPU, one model call takes approximately 10 s, not 55 s.
 
 4. Run `make dev`, then `make seed-dev`. Keep the tenant ID that `make seed-dev` prints.
 5. Open `http://localhost:5173/admin/?tenant=<tenant ID>`. Select `admin-1` on the mock CRM login page. Open **Test chat**.
@@ -358,11 +358,11 @@ If the containers cannot connect to Ollama, set the Windows environment variable
 ### Notes
 
 - The dev tenant uses the catalog of the mock CRM (Margherita pizza, lemonade).
-- To test a handoff, open the operator chat in a private browser window (`http://localhost:5174/operator/?tenant=<tenant ID>`) and log in as `operator-1`. The two apps use the same login cookie on `localhost`, so one normal window cannot hold two users.
+- To do a test of a handoff, open the operator chat in a private browser window (`http://localhost:5174/operator/?tenant=<tenant ID>`). Log in as `operator-1`. The two apps use the same login cookie on `localhost`. For that reason, one usual window cannot hold two users.
 - The WhatsApp notifications and the Twilio calls go to the mock servers: `http://localhost:8090/_recorded/whatsapp` and `http://localhost:8090/_recorded/twilio`.
 - For quick tests, set all delays to 0 in **Settings**.
 - A test model is not Claude Sonnet 5.5. The rules are the same, but the quality of the answers is different.
-- Only the web test channel keeps the turn traces. Real channels keep no traces.
+- Only the web test channel keeps the turn traces. Real channels do not keep traces.
 
 ---
 
@@ -374,15 +374,15 @@ If the containers cannot connect to Ollama, set the Windows environment variable
 - Background jobs do the delayed replies and the typing indicator. The request handlers do not do this work. Thus the webhooks return quickly.
 - Postgres must have the `vector` extension. Before each rollout, run the migrations with Alembic.
 - The logs are in JSON format. Measure these items for each conversation: response latency, LLM tokens and cost, handoff rate, and the number of correct and failed orders.
-- Make backups of Postgres. It keeps the conversations, the agent memory and the configuration.
-- Server location (decision 2026-12-02): a VPS in Toronto. The callers, the operators and their personal data are in Canada (PIPEDA). The external APIs (Twilio, Vapi, Deepgram) run in the US; Toronto is about 15–20 ms from US East, which is small next to the LLM and voice times. Use US East (Ashburn) only if data residency does not matter. Details for the call demo: `docs/demo-process.md`, section 10.5.
-- Call demo operator desk (new design): the source is in `desk/` (Vite, React, TypeScript). `npm run publish` in `desk/` builds it and copies the build to `docs/desk/` (GitHub Pages). The old pages in `docs/` and `docs/crm-demo-local/` stay until the new desk is accepted. Details: `docs/demo-process.md`, section 10.6.
+- Make backups of Postgres. Postgres keeps the conversations, the agent memory and the configuration.
+- Server location (decision 2026-12-02): a VPS in Toronto. The callers, the operators and their personal data are in Canada (PIPEDA). The external APIs (Twilio, Vapi, Deepgram) operate in the US. The delay from Toronto to US East is approximately 15–20 ms. This delay is small, compared to the LLM time and the voice time. Use US East (Ashburn) only if the data location is not important. For the details of the call demo, refer to `docs/demo-process.md`, section 10.5.
+- Operator desk of the call demo (new design): The source is in `desk/` (Vite, React, TypeScript). `npm run publish` in `desk/` makes the build and copies it to `docs/desk/` (GitHub Pages). The old pages in `docs/` and `docs/crm-demo-local/` stay until the team accepts the new desk. For the details, refer to `docs/demo-process.md`, section 10.6.
 
 ---
 
 ## Open items (TBD)
 
 - The final AI model. Start with Claude Sonnet 5.5. Confirm the selection with the eval suite after all other parts are complete.
-- The prices (Meta, Jivo, LLM). Not examined at this time.
-- **Tidio**: its API cannot run a live-chat bot. Select one: remove Tidio, connect Tidio through another way (for example its own bot flows), or wait for an API change.
+- The prices (Meta, Jivo, LLM). The team did not examine the prices at this time.
+- **Tidio**: The Tidio API cannot operate a live-chat bot. Select one of these options: remove Tidio, connect Tidio in a different way (for example, with its own bot flows), or wait for an API change.
 - The real AI model and embedding providers (build step 11).
