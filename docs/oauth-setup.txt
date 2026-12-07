@@ -1,0 +1,89 @@
+OAUTH SETUP FOR THE OPERATOR DESK
+=================================
+
+The desk starts in PIN mode. In this mode, users do not sign in, and each change needs the admin PIN.
+Do the steps below to make sign-in with OAuth mandatory. You do these steps yourself. Keep keys and secrets private.
+
+All three providers use this callback URL:
+  https://vhduwkhohqarrxysdcvc.supabase.co/auth/v1/callback
+
+
+1. GOOGLE
+---------
+1. Open Google Cloud Console -> APIs & Services -> OAuth consent screen.
+   Select "External". Give the app name and the support email.
+   Add the scopes: openid, email, profile.
+2. Open Credentials -> Create credentials -> OAuth client ID. Select "Web application".
+   - Authorized JavaScript origins: https://ice-propelled-inc.github.io
+   - Authorized redirect URIs: the callback URL.
+3. In Supabase, open Authentication -> Providers -> Google.
+   Paste the Client ID and the Client secret. Set the provider to on.
+4. Click "Publish app". If you do not publish the app, only the test users can sign in.
+
+
+2. MICROSOFT (AZURE)
+--------------------
+1. Open Azure Portal -> Microsoft Entra ID -> App registrations -> New registration.
+   - Supported account types: "Accounts in any organizational directory and personal Microsoft accounts".
+   - Redirect URI: type "Web", value is the callback URL.
+2. Open Certificates & secrets -> New client secret.
+   Copy the "Value", not the "Secret ID". Write down the expiry date.
+   After this date, sign-in stops until you make a new secret.
+3. Open Token configuration -> Add optional claim -> ID. Add "email".
+   Without this claim, the desk cannot find the role of the user.
+4. In Supabase, open Authentication -> Providers -> Azure.
+   Paste the Application (client) ID and the secret. Leave "Azure Tenant URL" empty.
+
+
+3. FACEBOOK
+-----------
+1. On developers.facebook.com, click "Create app".
+   Select "Authenticate and request data from users with Facebook Login".
+2. Open Facebook Login -> Settings. Put the callback URL in "Valid OAuth Redirect URIs".
+3. Open App settings -> Basic. Copy the App ID and the App Secret.
+   Give a Privacy Policy URL. Without this URL, you cannot set the app to Live.
+4. Add the permissions: email, public_profile.
+5. In Supabase, open Authentication -> Providers -> Facebook.
+   Paste the App ID and the App Secret. Set the provider to on.
+6. Set the app mode to "Live". In Development mode, only users with an app role can sign in.
+7. Some Facebook accounts do not show an email. These users can sign in, but they get no access,
+   because the roles use the email.
+
+
+4. SUPABASE REDIRECT URLS
+-------------------------
+1. Open Authentication -> URL Configuration -> Redirect URLs.
+2. Add: https://ice-propelled-inc.github.io/crm-demo/desk/**
+3. Optional: add http://localhost:8766/** to test sign-in on a local copy of the desk.
+
+
+5. SUPERADMIN
+-------------
+Use the email that you sign in with. For more than one email, put commas between them.
+
+  npx supabase secrets set SUPERADMIN_EMAILS=<your email>
+
+
+6. SET SIGN-IN TO MANDATORY
+---------------------------
+1. Open the desk in PIN mode. For each business, open Users and set its owner.
+2. Open Users -> Platform. Set "Sign-in is mandatory (OAuth)" to on.
+3. Sign in. The owners add the administrators by email.
+4. Optional 2FA:
+   a. Make sure that TOTP MFA is on in Supabase -> Authentication -> Multi-Factor (on by default).
+   b. On the Users page, set the 2FA flag for each user that must use 2FA.
+   c. Set "Two-factor authentication (2FA)" to on.
+   d. At the next sign-in, these users scan a QR code with an authenticator app.
+5. Optional: when all users can sign in, set "Outsiders can read the data" to off.
+6. To show fewer sign-in buttons, change "authProviders" in docs/desk/config.js.
+
+
+RECOVERY
+--------
+If nobody can sign in after step 6, set PIN mode again with the admin PIN:
+  POST https://vhduwkhohqarrxysdcvc.supabase.co/functions/v1/admin
+  Header: x-admin-pin: <admin PIN>
+  Body:   {"action": "platform-settings", "oauth_required": false}
+
+If a user loses the authenticator app, remove the factor in
+Supabase -> Authentication -> Users -> the user -> MFA factors.
