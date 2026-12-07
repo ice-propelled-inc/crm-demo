@@ -11,8 +11,17 @@ export interface Me {
   email?: string;
   platform_admin?: boolean;
   public_read: boolean;
+  /** PIN mode (sign-in is not mandatory): no sign-in, changes need the admin PIN. */
+  pin_mode?: boolean;
+  oauth_required?: boolean;
+  mfa_enabled?: boolean;
+  /** Signed in, but the session must still be confirmed with the authenticator app (2FA). */
+  mfa_pending?: boolean;
   businesses?: { business: string; role: Role }[];
 }
+
+// The backend before the sign-in toggles, or no answer: PIN mode, as the desk was before the users.
+const PIN_MODE: Me = { signed_in: false, public_read: true, pin_mode: true };
 
 interface AuthState {
   ready: boolean;
@@ -55,20 +64,23 @@ let onChange: (() => void) | null = null;
 export async function initAuth(changed: () => void) {
   onChange = changed;
   const sb = authClient();
-  if (!sb) { useAuth.setState({ ready: true, me: { signed_in: false, public_read: true } }); return; }
+  if (!sb) { useAuth.setState({ ready: true, me: PIN_MODE }); return; }
   const { data } = await sb.auth.getSession();
   useAuth.setState({ token: data.session?.access_token ?? null });
-  try { useAuth.setState({ me: await loadMe() }); } catch (e) {
+  try {
+    const me = await loadMe();
+    useAuth.setState({ me: me.pin_mode === undefined ? { ...me, pin_mode: true } : me });
+  } catch (e) {
     console.warn('whoami:', (e as Error).message);
-    useAuth.setState({ me: { signed_in: false, public_read: true } });
+    useAuth.setState({ me: PIN_MODE });
   }
   useAuth.setState({ ready: true });
   sb.auth.onAuthStateChange((event, session) => {
     const token = session?.access_token ?? null;
     const was = useAuth.getState().token;
     useAuth.setState({ token });
-    // A refreshed token changes nothing else; sign-in and sign-out reload the user's businesses.
-    if (event === 'TOKEN_REFRESHED' || Boolean(was) === Boolean(token)) return;
+    // A refreshed token changes nothing else; sign-in, sign-out and the 2FA confirmation reload the user's businesses.
+    if (event !== 'MFA_CHALLENGE_VERIFIED' && (event === 'TOKEN_REFRESHED' || Boolean(was) === Boolean(token))) return;
     loadMe().then(me => { useAuth.setState({ me }); onChange?.(); }).catch(e => console.warn(e));
   });
 }
@@ -105,9 +117,45 @@ export async function signOut() {
 
 export const askLogin = () => useAuth.setState({ loginOpen: true });
 
-/** The user's role in a business: platform administrators have every right of an owner. */
+/** The user's role in a business: platform administrators have every right of an owner. In PIN mode the desk
+ *  shows everything as for an owner; the backend asks for the PIN on each change. */
 export function roleIn(me: Me | null, business: string | undefined): Role | null {
-  if (!me?.signed_in || !business) return null;
+  if (me?.pin_mode) return 'owner';
+  if (!me?.signed_in || me.mfa_pending || !business) return null;
   if (me.platform_admin) return 'owner';
   return me.businesses?.find(b => b.business === business)?.role ?? null;
+}
+
+/* ---------- 2FA (authenticator app, TOTP) ---------- */
+
+/** The confirmed authenticator of the user, or null (the user must add one first). */
+export async function mfaFactor(): Promise<string | null> {
+  const sb = authClient();
+  if (!sb) return null;
+  const { data, error } = await sb.auth.mfa.listFactors();
+  if (error) throw error;
+  return data.totp.find(f => f.status === 'verified')?.id ?? null;
+}
+
+/** Start adding an authenticator: a QR code and the secret for the app. Unconfirmed earlier tries are removed. */
+export async function mfaEnroll(): Promise<{ id: string; qr: string; secret: string }> {
+  const sb = authClient()!;
+  const { data: list } = await sb.auth.mfa.listFactors();
+  for (const f of list?.all || []) {
+    if (f.factor_type === 'totp' && f.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: f.id });
+  }
+  const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Desk ${new Date().toISOString().slice(0, 16)}` });
+  if (error) throw error;
+  return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+}
+
+/** Confirm the code: the session becomes aal2, then the user's businesses load again. */
+export async function mfaVerify(factorId: string, code: string) {
+  const sb = authClient()!;
+  const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: code.replace(/\s+/g, '') });
+  if (error) throw error;
+  const { data } = await sb.auth.getSession();
+  useAuth.setState({ token: data.session?.access_token ?? null });
+  await refreshMe();
+  onChange?.();
 }

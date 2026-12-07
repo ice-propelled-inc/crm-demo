@@ -6,7 +6,10 @@
 //   user-add    { business, email }             owner: add an admin
 //   user-remove { business, email }             owner: remove an admin
 //   owner-set   { business, email }             platform: the owner of the business (the old one becomes admin)
-//   platform-settings { public_read }           platform: outsiders may read the data (true) or not (false)
+//   user-mfa    { business, email, required }   owner: the user must use 2FA (when 2FA is on for the platform)
+//   platform-settings { public_read?, oauth_required?, mfa_enabled? }
+//                                               platform: outsiders may read the data; sign-in with OAuth is
+//                                               mandatory (false = PIN mode); 2FA for the users that have the flag
 // Owner: settings (operation mode, notifications), data, reset-data, history, restore, preview, harness-get.
 // Admin: settings (availability), task, chat-join, takeover, recordings, chat-end, phone-line, chat-reply.
 // Platform: harness, history/restore of "*", business-create/update/delete, reminders.
@@ -36,7 +39,7 @@
 //   chat-reply  { call_id, text }               the administrator writes in a chat; the observer updates the live page
 //   reminders   { business? }                   send due reminders (call it from pg_cron every 15 minutes)
 import { CORS, db, dropConfigCache, env, json, loadConfig, normBiz, seedConfig, systemMessage } from "../_shared/common.ts";
-import { businessOfCall, Denied, deniedResponse, requirePlatform, requireRole, whoAmI, whoIs, type Who } from "../_shared/auth.ts";
+import { businessOfCall, Denied, deniedResponse, dropAuthCache, requirePlatform, requireRole, whoAmI, whoIs, type Who } from "../_shared/auth.ts";
 import { agentPrompt, deleteAssistant, pushToVapi, switchPhoneLine } from "../_shared/prompt.ts";
 import { checkHarness, dropHarnessCache, HARNESS_DEFAULTS, harnessFor, mergeHarness, sharedHarness } from "../_shared/harness.ts";
 import { observe } from "../_shared/observer.ts";
@@ -165,7 +168,7 @@ async function saveHarness(harness: any, note: string) {
   return { ok: true, vapi };
 }
 
-const OWNER_ACTIONS = new Set(["data", "reset-data", "preview", "transcripts", "harness-get", "users-list", "user-add", "user-remove"]);
+const OWNER_ACTIONS = new Set(["data", "reset-data", "preview", "transcripts", "harness-get", "users-list", "user-add", "user-remove", "user-mfa"]);
 const CALL_ACTIONS = new Set(["chat-join", "takeover", "recording-upload", "recording-saved", "chat-end", "chat-reply"]);
 const PLATFORM_ACTIONS = new Set(["harness", "business-create", "business-update", "business-delete", "reminders", "owner-set", "platform-settings"]);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -302,7 +305,9 @@ Deno.serve(async (req) => {
         const { data, error } = await db.from("business_users").select("email,role,created_at")
           .eq("business", business).order("role", { ascending: false }).order("email");
         if (error) throw new Error(error.message);
-        return json({ ok: true, users: data });
+        const { data: acc } = await db.from("user_accounts").select("email,mfa_required").in("email", (data || []).map((u) => u.email));
+        const mfa = new Set((acc || []).filter((a) => a.mfa_required).map((a) => a.email));
+        return json({ ok: true, users: (data || []).map((u) => ({ ...u, mfa_required: mfa.has(u.email) })) });
       }
 
       case "user-add": {
@@ -336,12 +341,36 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
 
-      case "platform-settings": {
-        if (typeof body.public_read !== "boolean") return json({ error: "public_read must be true or false" }, 400);
-        const { error } = await db.from("platform_settings")
-          .update({ public_read: body.public_read, updated_at: new Date().toISOString() }).eq("id", 1);
+      case "user-mfa": {
+        const email = cleanEmail(body.email);
+        if (typeof body.required !== "boolean") return json({ error: "required must be true or false" }, 400);
+        const { data: member } = await db.from("business_users").select("email").eq("business", business).eq("email", email).maybeSingle();
+        if (!member) return json({ error: "Unknown user" }, 404);
+        const { error } = await db.from("user_accounts")
+          .upsert({ email, mfa_required: body.required, updated_at: new Date().toISOString() });
         if (error) throw new Error(error.message);
-        return json({ ok: true, public_read: body.public_read });
+        return json({ ok: true });
+      }
+
+      case "platform-settings": {
+        const patch: Record<string, unknown> = {};
+        for (const k of ["public_read", "oauth_required", "mfa_enabled"]) {
+          if (body[k] === undefined) continue;
+          if (typeof body[k] !== "boolean") return json({ error: `${k} must be true or false` }, 400);
+          patch[k] = body[k];
+        }
+        if (!Object.keys(patch).length) return json({ error: "Nothing to change" }, 400);
+        // Mandatory OAuth without a platform administrator locks everyone out of the settings (only ADMIN_PIN works).
+        if (patch.oauth_required === true && !(Deno.env.get("SUPERADMIN_EMAILS") || "").trim()) {
+          const { count } = await db.from("platform_admins").select("email", { count: "exact", head: true });
+          if (!count) return json({ error: "Set the SUPERADMIN_EMAILS secret before sign-in becomes mandatory" }, 409);
+        }
+        const { data, error } = await db.from("platform_settings")
+          .update({ ...patch, updated_at: new Date().toISOString() }).eq("id", 1)
+          .select("public_read,oauth_required,mfa_enabled").single();
+        if (error) throw new Error(error.message);
+        dropAuthCache();
+        return json({ ok: true, ...data });
       }
 
       case "settings": {

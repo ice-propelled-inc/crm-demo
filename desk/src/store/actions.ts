@@ -305,7 +305,7 @@ export async function deleteBusiness(id: string) {
 
 /* ---------- Users (Live) ---------- */
 
-export interface BizUser { email: string; role: 'owner' | 'admin'; created_at: string }
+export interface BizUser { email: string; role: 'owner' | 'admin'; created_at: string; mfa_required?: boolean }
 
 export const loadUsers = (business: string) =>
   callFn<{ users: BizUser[] }>('admin', { action: 'users-list', business }).then(r => r.users);
@@ -320,11 +320,23 @@ export async function changeUser(action: 'user-add' | 'user-remove' | 'owner-set
   } catch (e) { toast.error((e as Error).message); return false; }
 }
 
-export async function setPublicRead(publicRead: boolean) {
+/** The 2FA flag of a user (applies when 2FA is on for the platform). */
+export async function setUserMfa(business: string, email: string, required: boolean) {
   try {
-    await callFn('admin', { action: 'platform-settings', public_read: publicRead });
+    await callFn('admin', { action: 'user-mfa', business, email, required });
+    toast.success(t(required ? 'users.mfaOn' : 'users.mfaOff', { email }));
+    return true;
+  } catch (e) { toast.error((e as Error).message); return false; }
+}
+
+export type AuthToggle = 'public_read' | 'oauth_required' | 'mfa_enabled';
+
+/** Platform toggles: outsiders read the data, mandatory OAuth sign-in (off = PIN mode), 2FA. */
+export async function setAuthToggle(key: AuthToggle, value: boolean) {
+  try {
+    await callFn('admin', { action: 'platform-settings', [key]: value });
     await refreshMe();
-    toast.success(publicRead ? t('users.publicOn') : t('users.publicOff'));
+    toast.success(t(`users.toggle.${key}.${value ? 'on' : 'off'}` as 'users.toggle.public_read.on'));
     return true;
   } catch (e) { toast.error((e as Error).message); return false; }
 }

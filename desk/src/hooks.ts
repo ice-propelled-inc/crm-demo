@@ -61,5 +61,5 @@ export function useRole(): Role | null {
 export const usePlatformAdmin = () => {
   const mode = useApp(s => s.mode);
   const me = useAuth(s => s.me);
-  return mode === 'live' && Boolean(me?.platform_admin);
+  return mode === 'live' && Boolean(me?.platform_admin || me?.pin_mode);
 };

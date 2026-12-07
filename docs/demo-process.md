@@ -461,37 +461,54 @@ as its CRM (CRM type `voice_assistant`).
   Copilot mode does not stop it.
 - If the `CRM_API_KEY` secret is not set, the function returns 503.
 
-### 10.9 Users and roles
+### 10.9 Users, roles and sign-in modes
 
-Users sign in to the desk with Google, Microsoft or Facebook (OAuth through Supabase Auth). Each business has its own
-roles (`business_users`):
+Three platform toggles control the sign-in (`platform_settings`, Users page → Platform):
+
+| Toggle | Default | Effect |
+|---|---|---|
+| Sign-in is mandatory (`oauth_required`) | Off | Off: PIN mode. Users do not sign in. All persons can read the data. Each change needs `ADMIN_PIN`. If the `ADMIN_PIN` secret is not set, all changes are permitted. On: users sign in with OAuth, and the roles below apply. |
+| 2FA (`mfa_enabled`) | Off | Only when sign-in is mandatory. On: each user with the 2FA flag must confirm the sign-in with an authenticator app (TOTP). |
+| Outsiders can read the data (`public_read`) | On | Only when sign-in is mandatory. Off: only the users of a business can read its data (RLS). |
+
+Each user account has a 2FA flag (`user_accounts.mfa_required`, default off). The owner of a business sets it on the Users page.
+The flag applies only when the 2FA toggle is on.
+
+In OAuth mode, users sign in to the desk with Google, Microsoft or Facebook (OAuth through Supabase Auth). Each business
+has its own roles (`business_users`):
 
 | Role | Permitted work |
 |---|---|
-| Owner (exactly one for each business) | All work of an admin. AI settings (operation mode, notifications, script, rules, harness overrides). Business data (profile, staff, services, knowledge base). Version history. Users (the owner adds and removes admins by email). |
+| Owner (exactly one for each business) | All work of an admin. AI settings (operation mode, notifications, script, rules, harness overrides). Business data (profile, staff, services, knowledge base). Version history. Users (the owner adds and removes admins by email and sets their 2FA flag). |
 | Admin | The daily work: conversations, takeover, chats, bookings and their statuses, tasks and callbacks, own availability, softphone. |
-| Platform administrator (`platform_admins`) | Creates, archives and removes businesses. Sets the owner of a business. Changes the shared agent harness and the switch below. |
+| Platform administrator (`platform_admins`) | Creates, archives and removes businesses. Sets the owner of a business. Changes the shared agent harness and the platform toggles. |
 
 - Platform administrators: The emails in the `SUPERADMIN_EMAILS` secret (comma-separated) become platform
-  administrators when they sign in.
-- The switch "Outsiders can read the data" (`platform_settings.public_read`, on the Users page of a platform administrator):
-  - On: All persons with the desk address can read all data, as in the demo.
-  - Off: Only the users of a business can read its data (RLS).
-  - For changes, a signed-in user with the correct role is always necessary. The default is on.
+  administrators when they sign in. In PIN mode, the PIN holder has the rights of a platform administrator.
+- 2FA: At the first sign-in with the flag, the desk shows a QR code. The user scans it with an authenticator app and types
+  the code. At each next sign-in, the user types a new code. The server accepts only `aal2` sessions from these users.
+  If a user loses the app, remove the factor in Supabase → Authentication → Users → the user → MFA factors.
 - The customer call page and the customer chat page do not use sign-in. They read only their own conversation
   (Broadcast topic `call:<id>` and the `visitor_call` function).
-- `ADMIN_PIN` stays a service key with the rights of a platform administrator. The pg_cron reminders, the old pages
-  and the customer phone page for fake calls use it. The new desk does not use it. The old pages (`docs/`,
-  `crm-demo-local`, `crm-demo-tx`) read the tables with the anon key. Thus they operate only when the switch is on.
+- `ADMIN_PIN` is also a service key in OAuth mode (pg_cron reminders, the old pages, the customer phone page for fake calls).
+  The new desk sends the PIN only in PIN mode. The old pages (`docs/`, `crm-demo-local`, `crm-demo-tx`) read the tables
+  with the anon key. Thus they operate only when the data is open (PIN mode, or `public_read` on).
+- The server does not let you make sign-in mandatory if no platform administrator is known (`SUPERADMIN_EMAILS` empty
+  and `platform_admins` empty).
+- If nobody can sign in after the change to OAuth mode, set PIN mode again with the PIN:
+  `admin` action `platform-settings {"oauth_required": false}` with the header `x-admin-pin`.
 
-Setup:
+Setup of OAuth mode:
 1. In Supabase → Authentication → Providers, set Google, Azure (Microsoft) and Facebook to on. Give their client IDs and
    secrets. In Authentication → URL Configuration, add the desk address (`https://ice-propelled-inc.github.io/crm-demo/desk/**`)
    to the redirect URLs.
 2. Run `npx supabase secrets set SUPERADMIN_EMAILS=<your email>`.
-3. Sign in. For each business, open Users and set its owner. The owner adds the admins.
-4. When all users can sign in, set the switch to off.
-5. To show fewer sign-in buttons, change `authProviders` in `docs/desk/config.js`.
+3. In PIN mode, open each business → Users and set its owner.
+4. Set "Sign-in is mandatory" to on. Sign in. The owners add the admins.
+5. Optional: set the 2FA flag for the users, then set 2FA to on. Supabase Auth must have TOTP MFA on
+   (Authentication → Multi-Factor, on by default).
+6. When all users can sign in, you can set "Outsiders can read the data" to off.
+7. To show fewer sign-in buttons, change `authProviders` in `docs/desk/config.js`.
 
 ### 10.10 Transcript export
 

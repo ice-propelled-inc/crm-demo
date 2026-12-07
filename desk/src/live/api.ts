@@ -13,8 +13,12 @@ function pinOnce() {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function callFn<T = any>(name: string, body?: unknown, retried = false): Promise<T> {
-  // Desk actions: the user's session. The customer phone page (fake-call, no sign-in) may send the admin PIN.
-  const pin = name === 'fake-call' && !useAuth.getState().token ? storage.read('adminPin') || '' : '';
+  // PIN mode: every change needs the admin PIN. OAuth mode: the user's session; only the customer phone page
+  // (fake-call, no sign-in) may still send the PIN.
+  const { me, token } = useAuth.getState();
+  const pinMode = me?.pin_mode !== false;
+  const usePin = pinMode || (name === 'fake-call' && !token);
+  const pin = usePin ? storage.read('adminPin') || '' : '';
   const r = await fetch(`${functionsBase()}/${name}`, {
     method: 'POST',
     headers: {
@@ -25,13 +29,14 @@ export async function callFn<T = any>(name: string, body?: unknown, retried = fa
     },
     body: JSON.stringify(body || {}),
   });
-  if (r.status === 401 && name !== 'fake-call') askLogin();
-  if (r.status === 401 && !retried && name === 'fake-call' && !useAuth.getState().token) {
+  if (r.status === 401 && usePin && !retried) {
     const entered = await pinOnce();
     if (entered) {
       storage.write('adminPin', entered);
       return callFn<T>(name, body, true);
     }
+  } else if (r.status === 401 && !usePin) {
+    askLogin();
   }
   const out = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(out.error || `${name}: HTTP ${r.status}`);

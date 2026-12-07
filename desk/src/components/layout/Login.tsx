@@ -1,15 +1,15 @@
-/* Sign-in (OAuth through Supabase Auth): the dialog, the user menu of the top bar and the screen shown
-   when the data is closed to outsiders. */
-import { useState } from 'react';
+/* Sign-in (OAuth through Supabase Auth): the dialog, the 2FA confirmation (authenticator app), the user menu of
+   the top bar and the screen shown when the data is closed to outsiders. In PIN mode the desk shows none of them. */
+import { useEffect, useState } from 'react';
 import { DropdownMenu } from 'radix-ui';
-import { LogIn, LogOut, ShieldCheck, UserRound } from 'lucide-react';
+import { KeyRound, LogIn, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Provider } from '@supabase/supabase-js';
 import { useApp } from '@/store/app';
-import { enabledProviders, signIn, signOut, useAuth } from '@/live/auth';
+import { enabledProviders, mfaEnroll, mfaFactor, mfaVerify, signIn, signOut, useAuth } from '@/live/auth';
 import { useI18n } from '@/i18n';
 import { useRole } from '@/hooks';
-import { Avatar, Badge, Button, Card, Modal } from '@/components/ui';
+import { Avatar, Badge, Button, Card, Field, Input, Modal } from '@/components/ui';
 import { initials } from '@/lib/labels';
 
 function ProviderButtons() {
@@ -66,7 +66,7 @@ export function UserMenu() {
   const mode = useApp(s => s.mode);
   const me = useAuth(s => s.me);
   const role = useRole();
-  if (mode !== 'live') return null;
+  if (mode !== 'live' || me?.pin_mode) return null;
   if (!me?.signed_in) {
     return <Button variant="ghost" size="sm" onClick={() => useAuth.setState({ loginOpen: true })}><LogIn />{t('auth.signIn')}</Button>;
   }
@@ -95,5 +95,58 @@ export function UserMenu() {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  );
+}
+
+/** OAuth mode with 2FA for this user: confirm the session with the authenticator app (add one the first time). */
+export function MfaDialog() {
+  const { t } = useI18n();
+  const mode = useApp(s => s.mode);
+  const pending = useAuth(s => Boolean(s.me?.mfa_pending));
+  const open = mode === 'live' && pending;
+  const [factor, setFactor] = useState<string | null>(null);
+  const [enroll, setEnroll] = useState<{ id: string; qr: string; secret: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) { setFactor(null); setEnroll(null); setCode(''); setError(''); return; }
+    mfaFactor()
+      .then(async id => { if (id) setFactor(id); else setEnroll(await mfaEnroll()); })
+      .catch(e => setError((e as Error).message));
+  }, [open]);
+
+  const id = factor || enroll?.id;
+  const confirm = async () => {
+    if (!id) return;
+    setBusy(true); setError('');
+    try { await mfaVerify(id, code); } catch (e) { setError(t('mfa.wrong', { e: (e as Error).message })); }
+    setBusy(false);
+  };
+
+  return (
+    <Modal open={open} onOpenChange={() => { /* stays open until the code is confirmed or the user signs out */ }}
+      title={t('mfa.title')} description={enroll ? t('mfa.enrollText') : t('mfa.text')}>
+      <form className="grid gap-3" onSubmit={e => { e.preventDefault(); confirm(); }}>
+        {enroll && (
+          <div className="grid justify-items-center gap-2">
+            <img src={enroll.qr} alt={t('mfa.qr')} className="size-44 rounded-lg bg-white p-2" />
+            <code className="text-xs break-all text-muted">{enroll.secret}</code>
+          </div>
+        )}
+        <Field label={t('mfa.code')}>
+          <Input inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} autoFocus
+            onChange={e => setCode(e.target.value)} placeholder="123456" className="font-mono tracking-widest" />
+        </Field>
+        {error && <p className="text-[13px] text-rose-600">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={() => signOut()}><LogOut />{t('auth.signOut')}</Button>
+          <Button type="submit" variant="primary" disabled={busy || !id || code.replace(/\s/g, '').length < 6}>
+            <KeyRound />{busy ? t('mfa.checking') : t('mfa.confirm')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

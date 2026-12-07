@@ -25,7 +25,7 @@ import { Assistant } from '@/views/Assistant';
 import { BusinessData } from '@/views/BusinessData';
 import { PhonePage } from '@/views/PhonePage';
 import { Users } from '@/views/Users';
-import { LoginDialog, LoginGate } from '@/components/layout/Login';
+import { LoginDialog, LoginGate, MfaDialog } from '@/components/layout/Login';
 import { useAuth } from '@/live/auth';
 
 // The customer phone page (#/phone, caller.html, chat.html) runs without the desk engines.
@@ -171,6 +171,7 @@ export function App() {
       {!ready ? <Splash error={loadError} /> : STANDALONE || view === 'phone' ? <PhonePage /> : <Desk />}
       <PinDialog />
       <LoginDialog />
+      <MfaDialog />
       <QrDialog />
       <Toaster theme={theme} position="bottom-center" richColors closeButton toastOptions={{ className: 'font-sans' }} />
     </TipProvider>

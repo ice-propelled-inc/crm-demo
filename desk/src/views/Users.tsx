@@ -1,13 +1,17 @@
-/* Users of the business: the owner adds and removes admins; a platform administrator sets the owner and
-   the switch "outsiders can read the data". Live only. */
+/* Users of the business: the owner adds and removes admins and sets their 2FA flag; a platform administrator sets
+   the owner and the platform toggles (mandatory OAuth sign-in, 2FA, outsiders can read the data). Live only. */
 import { useCallback, useEffect, useState } from 'react';
-import { Crown, Globe, Lock, Plus, Trash2, UserPlus, Users as UsersIcon } from 'lucide-react';
+import { Crown, KeyRound, Lock, Plus, ShieldCheck, Trash2, UserPlus, Users as UsersIcon } from 'lucide-react';
 import { useApp } from '@/store/app';
-import { changeUser, loadUsers, setPublicRead, type BizUser } from '@/store/actions';
+import { changeUser, loadUsers, setAuthToggle, setUserMfa, type AuthToggle, type BizUser } from '@/store/actions';
 import { useAuth } from '@/live/auth';
 import { useI18n } from '@/i18n';
 import { usePlatformAdmin, useRole } from '@/hooks';
 import { Badge, Button, Card, CardHeader, Empty, Field, Input, Modal, PageHead, Switch } from '@/components/ui';
+
+const TOGGLES: AuthToggle[] = ['oauth_required', 'mfa_enabled', 'public_read'];
+// The value of each toggle that can lock people out: ask first.
+const RISKY: Record<AuthToggle, boolean> = { oauth_required: true, mfa_enabled: true, public_read: false };
 
 export function Users() {
   const { t, fmt } = useI18n();
@@ -22,7 +26,7 @@ export function Users() {
   const [email, setEmail] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
   const [remove, setRemove] = useState<string | null>(null);
-  const [closing, setClosing] = useState(false);
+  const [confirm, setConfirm] = useState<AuthToggle | null>(null);
 
   const load = useCallback(() => {
     setError('');
@@ -54,6 +58,11 @@ export function Users() {
                 {u.role === 'owner' ? <Crown className="size-4 text-amber-500" /> : <UsersIcon className="size-4 text-muted" />}
                 <span className="min-w-0 flex-1 truncate text-[13.5px] text-fg">{u.email}</span>
                 <span className="hidden text-xs text-muted sm:inline">{fmt.stamp(u.created_at)}</span>
+                <span className="flex items-center gap-1.5 text-xs text-muted" title={me?.mfa_enabled ? '' : t('users.mfaGlobalOff')}>
+                  <Switch checked={Boolean(u.mfa_required)} label={t('users.mfaUser', { email: u.email })}
+                    onCheckedChange={async v => { if (await setUserMfa(business.id, u.email, v)) load(); }} />
+                  2FA
+                </span>
                 <Badge tone={u.role === 'owner' ? 'amber' : 'teal'}>{t(`role.${u.role}`)}</Badge>
                 {u.role === 'admin' && u.email !== me?.email && (
                   <Button variant="ghost" size="icon-sm" className="text-rose-600" aria-label={t('data.remove')} title={t('data.remove')}
@@ -87,14 +96,24 @@ export function Users() {
 
       {platform && (
         <Card>
-          <CardHeader icon={me?.public_read ? <Globe /> : <Lock />} title={t('users.platform')} />
-          <div className="flex items-start gap-3 border-t border-line p-4">
-            <Switch checked={Boolean(me?.public_read)} label={t('users.publicRead')}
-              onCheckedChange={v => { if (v) setPublicRead(true); else setClosing(true); }} />
-            <div>
-              <div className="text-[13.5px] font-medium text-fg">{t('users.publicRead')}</div>
-              <p className="text-[12.5px] leading-relaxed text-muted">{me?.public_read ? t('users.publicReadOn') : t('users.publicReadOff')}</p>
-            </div>
+          <CardHeader icon={<ShieldCheck />} title={t('users.platform')} sub={t('users.platformHelp')} />
+          <div className="grid gap-4 border-t border-line p-4">
+            {TOGGLES.map(key => {
+              const on = key === 'public_read' ? Boolean(me?.public_read) : Boolean(me?.[key]);
+              const disabled = key !== 'oauth_required' && !me?.oauth_required;
+              return (
+                <div key={key} className="flex items-start gap-3">
+                  <Switch checked={on} disabled={disabled} label={t(`users.toggle.${key}`)}
+                    onCheckedChange={v => { if (RISKY[key] === v) setConfirm(key); else setAuthToggle(key, v); }} />
+                  <div>
+                    <div className="text-[13.5px] font-medium text-fg">{t(`users.toggle.${key}`)}</div>
+                    <p className="text-[12.5px] leading-relaxed text-muted">
+                      {disabled ? t('users.toggle.needsOauth') : t(`users.toggle.${key}.${on ? 'onText' : 'offText'}`)}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </Card>
       )}
@@ -107,10 +126,13 @@ export function Users() {
         </div>
       </Modal>
 
-      <Modal open={closing} onOpenChange={setClosing} title={t('users.closeTitle')} description={t('users.closeConfirm')}>
+      <Modal open={confirm !== null} onOpenChange={v => { if (!v) setConfirm(null); }}
+        title={confirm ? t(`users.toggle.${confirm}.confirmTitle`) : ''} description={confirm ? t(`users.toggle.${confirm}.confirm`) : ''}>
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setClosing(false)}>{t('common.cancel')}</Button>
-          <Button variant="danger" onClick={() => { setClosing(false); setPublicRead(false); }}><Lock />{t('users.closeTitle')}</Button>
+          <Button variant="ghost" onClick={() => setConfirm(null)}>{t('common.cancel')}</Button>
+          <Button variant="danger" onClick={() => { const k = confirm!; setConfirm(null); setAuthToggle(k, RISKY[k]); }}>
+            {confirm === 'public_read' ? <Lock /> : <KeyRound />}{confirm ? t(`users.toggle.${confirm}.confirmTitle`) : ''}
+          </Button>
         </div>
       </Modal>
     </div>
