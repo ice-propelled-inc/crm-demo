@@ -1,7 +1,7 @@
-import { Building2, Car, Droplets, Fish, KeyRound, Smile, type LucideIcon } from 'lucide-react';
+import { Building2, Car, Dog, Droplets, Fish, KeyRound, Smile, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
-export const BIZ_ICONS: Record<string, LucideIcon> = { tooth: Smile, utensils: Fish, wrench: Droplets, key: KeyRound, car: Car, building: Building2 };
+export const BIZ_ICONS: Record<string, LucideIcon> = { tooth: Smile, utensils: Fish, wrench: Droplets, key: KeyRound, car: Car, dog: Dog, building: Building2 };
 const GRADIENTS: Record<string, string> = {
   dental: 'from-teal-400 to-sky-500',
   sushi: 'from-rose-400 to-orange-400',

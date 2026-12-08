@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "timezone": "America/Vancouver",
+  "slot_step_min": 30,
+  "booking_horizon_days": 14,
+  "travel_buffer_min": 0,
+  "business_hours": {
+    "mon": null,
+    "tue": null,
+    "wed": null,
+    "thu": null,
+    "fri": null,
+    "sat": null,
+    "sun": null
+  },
+  "columns": [],
+  "resources": []
+}

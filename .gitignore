@@ -37,3 +37,6 @@ supabase/.temp/
 deploy/stack/
 deploy/.supabase-src/
 deploy/backups/
+
+# Customer source data (private)
+user_data/
