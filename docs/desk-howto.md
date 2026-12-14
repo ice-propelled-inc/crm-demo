@@ -1,0 +1,133 @@
+# Desk how-to: administrator and owner
+
+Desk: https://ice-propelled-inc.github.io/crm-demo/desk/. Use **Live** mode. **Demo** mode shows sample data only.
+
+## Roles
+
+- **Administrator:** answers calls and chats, works with tasks, sets the availability.
+- **Owner:** does all the administrator work. The owner also changes the business data and the AI assistant, and
+  manages the users. Each business has one owner.
+
+## Sign in
+
+- **PIN mode** (OAuth is off): you do not sign in. The desk asks for the admin PIN one time when you make a change.
+- **OAuth mode:** click **Sign in**, then select Google, Microsoft or Facebook. The owner must first add your email.
+- If 2FA is on for you, scan the QR code with an authenticator app. Then type the 6-digit code.
+
+Select the business in the **Business** menu.
+
+## Administrator work
+
+### Set your availability
+
+1. Open **AI assistant → Mode and notifications**.
+2. Select **Available**, **Busy** or **Offline**.
+
+The operation mode uses this value. For example, in some modes the AI answers at once when you are Busy or Offline.
+
+### Answer a call or a chat
+
+1. When **Incoming call** or **New chat** shows, click **Answer**. Click **Decline** to let the AI assistant answer.
+2. If you do not answer in some seconds, the AI assistant answers.
+3. **Live conversation** shows the transcript, the collected data and the suggestions.
+
+### Take over from the AI assistant
+
+1. Open **Live conversation**.
+2. Click **Take over**. The AI stops replying.
+3. In a chat, write your reply and send it.
+4. To end a chat, click **End conversation**.
+
+A handoff request shows as **Handoff from the AI assistant**. Join quickly. If nobody joins, the chat stays open
+and you can join later.
+
+### Work with tasks
+
+1. Open **Tasks**.
+2. Do the callbacks. Start with the **Overdue** tasks.
+3. Change the status of each task when you start it and when you complete it.
+
+### Look at conversations and recordings
+
+1. Open **Conversations**.
+2. Click the arrow button on a row to see the transcript.
+3. Click Play to listen to a call recording. Click the download button to save it.
+
+### Look at the schedule
+
+Open **Schedule** to see the appointments of each day.
+
+### Read the prompt history
+
+1. Open **{Business} data → History**. The menu shows the business word, for example "Clinic data".
+2. Click **Prompt** to read the phone prompt or the chat prompt of a version.
+
+## Owner functions
+
+### Operation mode and notifications
+
+1. Open **AI assistant → Mode and notifications**.
+2. Select the **Operation mode**: **Copilot** (staff-led), **Overflow** (availability-based) or **Autonomous** (AI-led).
+3. Set the **Notifications** for the customers.
+
+### Business data
+
+1. Open **{Business} data**.
+2. Change the profile and hours, the services or the knowledge base.
+3. Click **Save data**. The system updates the AI assistant.
+
+To discard the changes, click **Discard**. To go back to the first data, click **Reset to seed files**.
+
+### Open questions for the FAQ
+
+1. Open **{Business} data → Knowledge base**.
+2. Read the list **Open questions**. The system adds the questions automatically.
+3. To find more questions, select a period and click **Find with AI**. Each scan has a model cost.
+4. Write an answer for each question. If you cannot give this information, write that as the answer.
+5. Click **Add to FAQ**.
+6. Click **Save data**. The system updates the AI assistant and closes the questions.
+
+### Script and rules
+
+1. Open **AI assistant → Script and rules**.
+2. Change the script steps or the rules.
+3. Click **Prompt preview** to read the prompt before you save.
+
+### Prompt rollback
+
+1. Open **{Business} data → History**.
+2. Click **Restore** on the version. Read the warning if it shows.
+
+The system keeps the 10 newest versions.
+
+### Quality scoring
+
+1. Open **Conversations**.
+2. Select a maximum of 30 conversations, or click **Select shown**.
+3. Click **Score quality**. Each conversation has a model cost.
+4. Read the summary and the table. Click the arrow button on a row to see the quotes.
+
+The expected reply delay is in **AI assistant → Agent harness** (default: 1500 ms). Only a platform administrator
+can change it.
+
+### Transcript export
+
+1. Open **AI assistant → Transcripts**.
+2. Select the days.
+3. Download the Markdown file or the JSON file. The phone numbers are masked.
+
+### Quality scoring with Claude (no cost)
+
+1. Download the Markdown or JSON file (refer to "Transcript export").
+2. Give the file to Claude Code in this project. Ask: "Score the quality of this export".
+
+The skill `.claude/skills/quality-scoring` must be on the computer. It is not in the repository.
+
+### Users
+
+1. Open **Users**.
+2. To add an administrator, type the email and click **Add**.
+3. To remove a user, click the remove button on the row.
+4. Turn on 2FA for a user if necessary. This works only when 2FA is on for the platform.
+
+Details: [demo-process.md](demo-process.md).
