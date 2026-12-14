@@ -3,8 +3,9 @@
 // who replies first. The chat page reads its messages over Realtime (call_messages of its call_id).
 //   start   { business }        -> { call_id, mode, wait_sec }  "ringing" = waiting for the administrator
 //   message { call_id, text }   -> { mode }                     the visitor writes; the AI replies when it leads
-//   timeout { call_id }         -> { mode }                     nobody replied in time: the AI takes over, or the
-//                                                                 handoff failed (callback task)
+//   timeout { call_id }         -> { mode }                     nobody replied in time: the AI takes over. After a
+//                                                                 handoff that nobody took, the chat stays open: the AI
+//                                                                 continues, the task stays, the administrator can join later
 //   end     { call_id }
 import { canHandOff, CORS, db, firstResponder, json, loadConfig, loadConfigForCall, loadSettings, logTool, normBiz, systemMessage } from "../_shared/common.ts";
 import { agentPrompt, llmTools } from "../_shared/prompt.ts";
@@ -24,12 +25,22 @@ async function markEnded(callId: string, outcome?: string) {
   await systemMessage(callId, "Chat ended");
 }
 
-// The administrator could not take over: apology, Draft, callback task.
-async function handoffFailed(callId: string, config: any) {
+// What the AI writes when the administrator cannot join now. A chat has no caller ID, so the AI does not promise a
+// phone call: the administrator replies in this chat later. Override: config.handoff.admin_no_answer.chat_say.
+function chatWaitText(config: any): string {
+  const custom = config.handoff?.admin_no_answer?.chat_say;
+  if (custom) return custom;
+  const admin = String(config.labels?.admin || "administrator").toLowerCase();
+  return `I'm sorry, the ${admin} is busy right now. Please keep this chat open: the ${admin} will reply here as soon as possible. ` +
+    "Meanwhile I can help you. If you also want a call or an email, write your phone number or email.";
+}
+
+// The administrator did not join: Draft, task for the administrator, the AI continues. The chat does not end.
+async function handoffWaiting(callId: string, config: any) {
   await ensureDraft(callId);
   await callbackTask(callId);
-  await db.from("calls").update({ mode: "ai" }).eq("id", callId);
-  await db.from("call_messages").insert({ call_id: callId, speaker: "ai", text: config.handoff.admin_no_answer.say });
+  await db.from("calls").update({ status: "active", mode: "ai" }).eq("id", callId);
+  await db.from("call_messages").insert({ call_id: callId, speaker: "ai", text: chatWaitText(config) });
 }
 
 // One AI turn: the whole chat history, the agent tools, up to 6 tool rounds, then the reply.
@@ -73,7 +84,8 @@ async function aiTurn(callId: string) {
           } else {
             await ensureDraft(callId);
             await callbackTask(callId);
-            result = { error: `The administrator is not available. Say: "${config.handoff.admin_no_answer.say}" A callback task was created.` };
+            result = { error: `The administrator is not available now. A task for the administrator was created. Say: "${chatWaitText(config)}" ` +
+              "Do not promise a phone call unless the visitor gives a phone number. Then continue to help." };
           }
         } else {
           result = await runTool(tc.function.name, args, callId);
@@ -133,10 +145,10 @@ Deno.serve(async (req) => {
           return json({ mode: "ai" });
         }
         if (call.mode === "transferring") {
-          await systemMessage(callId, "The administrator did not join");
-          await handoffFailed(callId, config);
-          await markEnded(callId, "callback");
-          return json({ mode: "ended" });
+          await systemMessage(callId, `The administrator did not join in ${config.clinic.chat_timeout_sec ?? 30} s. ` +
+            "The chat stays open: the administrator can join later.");
+          await handoffWaiting(callId, config);
+          return json({ mode: "ai" });
         }
         return json({ mode: call.mode });
       }

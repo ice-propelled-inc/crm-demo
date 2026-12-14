@@ -14,7 +14,7 @@ import { CFG, vapiAssistantFor } from '@/config';
 import { t, fmtNow } from '@/i18n';
 import { useApp } from '@/store/app';
 import { sameDevice } from '@/lib/settings';
-import { callFn } from '@/live/api';
+import { callFn, restSelect } from '@/live/api';
 import { FakeCall, openMic, type FakeEvent, type FakePayload } from '@/live/fakecall';
 import type { Message } from '@/types';
 import { customerClient, loadCall, watchCall } from './client';
@@ -161,8 +161,23 @@ async function noAdmin() {
 // The Vapi SDK loads while the desk rings, so the AI part starts sooner.
 const loadVapiSdk = () => (S.vapiSdk ||= import(/* @vite-ignore */ VAPI_SDK).catch(e => { S.vapiSdk = null; throw e; }));
 
+// The assistant of the business. The list on the desk is read when the page opens: an assistant created later
+// (new business, "Reset data") is read from the backend now, and the list keeps it.
+async function assistantOf(business: string): Promise<string | undefined> {
+  const known = useApp.getState().businesses.find(b => b.id === business)?.vapi_assistant_id;
+  if (known) return known;
+  try {
+    const [row] = await restSelect<{ vapi_assistant_id: string | null }>('businesses', `select=vapi_assistant_id&id=eq.${encodeURIComponent(business)}`);
+    if (row?.vapi_assistant_id) {
+      useApp.setState(s => ({ businesses: s.businesses.map(b => (b.id === business ? { ...b, vapi_assistant_id: row.vapi_assistant_id } : b)) }));
+      return row.vapi_assistant_id;
+    }
+  } catch (e) { console.warn('Assistant of the business:', (e as Error).message); }
+  return vapiAssistantFor(business);
+}
+
 async function startVapi() {
-  const assistantId = useApp.getState().businesses.find(b => b.id === S.business)?.vapi_assistant_id || vapiAssistantFor(S.business);
+  const assistantId = await assistantOf(S.business);
   if (!CFG.vapiPublicKey || !assistantId) throw new Error(t('phone.err.noAssistant', { biz: S.business }));
   const t0 = Date.now();
   const mod = await loadVapiSdk();

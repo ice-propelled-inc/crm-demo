@@ -241,7 +241,11 @@ flowchart TD
 The chat uses the same flows. These are the differences:
 - The AI gets the phone number from the visitor, because a chat has no caller ID.
 - In a handoff, the administrator joins the chat on the live page. If nobody joins in the chat timeout,
-  the AI apologizes, keeps a Draft and creates a callback task.
+  the AI apologizes, keeps a Draft and creates a callback task. The chat does not end. The AI tells the visitor that
+  the administrator will reply in this chat, and the AI continues to help. The administrator can join the chat later.
+  The AI does not promise a phone call, because a chat has no caller ID. If the visitor wants a call or an email, the AI
+  gets the phone number or the email. To change the text, set `handoff.admin_no_answer.chat_say` in the business data.
+- A chat ends only when the visitor or the administrator ends it.
 - A chat has no recording. The system keeps the chat history, not a transcript.
 
 ## 8. Use-Cases
