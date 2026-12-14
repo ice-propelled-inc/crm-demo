@@ -35,11 +35,13 @@
 //   chat-end    { call_id }                     the administrator ends a chat
 //   recording-upload { call_id, ext }           signed upload URL for the administrator's recording of a fake call
 //   recording-saved  { call_id, path }          store the uploaded recording as calls.admin_recording_url
+//   recording-link   { call_id }                a short-lived URL of the AI assistant recording (Vapi keeps its
+//                                                 recordings private: the stored recording_url does not open)
 //   phone-line  { business }                    point the Vapi phone line at this business's assistant
 //   chat-reply  { call_id, text }               the administrator writes in a chat; the observer updates the live page
 //   reminders   { business? }                   send due reminders (call it from pg_cron every 15 minutes)
 import { CORS, db, dropConfigCache, env, json, loadConfig, normBiz, seedConfig, systemMessage } from "../_shared/common.ts";
-import { businessOfCall, Denied, deniedResponse, dropAuthCache, requirePlatform, requireRole, whoAmI, whoIs, type Who } from "../_shared/auth.ts";
+import { authSettings, businessOfCall, Denied, deniedResponse, dropAuthCache, requirePlatform, requireRole, whoAmI, whoIs, type Who } from "../_shared/auth.ts";
 import { agentPrompt, deleteAssistant, pushToVapi, switchPhoneLine } from "../_shared/prompt.ts";
 import { checkHarness, dropHarnessCache, HARNESS_DEFAULTS, harnessFor, mergeHarness, sharedHarness } from "../_shared/harness.ts";
 import { observe } from "../_shared/observer.ts";
@@ -284,6 +286,12 @@ async function authorize(who: Who | null, action: string, body: any, business: s
   if (PLATFORM_ACTIONS.has(action)) return requirePlatform(who);
   if (CALL_ACTIONS.has(action)) return requireRole(who, await businessOfCall(body.call_id), "admin");
   if (action === "phone-line") return requireRole(who, business, "admin");
+  if (action === "recording-link") {
+    // Who may read the calls may listen to them: everybody when the data is public, else the users of the business.
+    const s = await authSettings();
+    if (s.public_read || !s.oauth_required) return;
+    return requireRole(who, await businessOfCall(body.call_id), "admin");
+  }
   if (action === "task") {
     const { data } = await db.from("tasks").select("business").eq("id", String(body.id || "")).maybeSingle();
     if (!data) throw new Denied(404, "Unknown task");
@@ -540,6 +548,19 @@ Deno.serve(async (req) => {
         const { error } = await db.from("calls").update({ admin_recording_url: url }).eq("id", body.call_id);
         if (error) throw new Error(error.message);
         return json({ ok: true, url });
+      }
+
+      case "recording-link": {
+        // Vapi answers with a 302 redirect to a signed download URL that expires soon: the page asks again each time.
+        const { data: call } = await db.from("calls").select("vapi_call_id").eq("id", String(body.call_id || "")).maybeSingle();
+        if (!call?.vapi_call_id) return json({ error: "This call has no AI assistant recording" }, 404);
+        const r = await fetch(`https://api.vapi.ai/call/${encodeURIComponent(call.vapi_call_id)}/mono-recording`, {
+          headers: { Authorization: `Bearer ${env("VAPI_API_KEY")}` }, redirect: "manual",
+        });
+        const url = r.headers.get("location");
+        await r.body?.cancel();
+        if (r.status >= 300 && r.status < 400 && url) return json({ ok: true, url });
+        return json({ error: `Vapi did not give the recording (HTTP ${r.status})` }, r.status === 404 ? 404 : 502);
       }
 
       case "chat-end": {

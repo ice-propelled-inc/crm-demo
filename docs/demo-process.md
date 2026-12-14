@@ -21,7 +21,7 @@
 ### 3.1 Administrator web page
 - **Appointments:** The list of appointments with their statuses.
 - **Schedule:** The shared clinic schedule and the schedule of each doctor.
-- **Conversations:** The live page of a call or a chat, call recordings and transcripts, chat histories.
+- **Conversations:** The live page of a call or a chat, call recordings and transcripts, chat histories. The download button saves a recording. Vapi keeps the AI assistant recordings in private storage. The page gets a short-lived link from the backend (action `recording-link`, Vapi `GET /call/{id}/mono-recording`).
 - **Tasks:** Callback tasks and coverage check tasks (refer to section 6).
 - **AI Assistant settings:** Operation mode, administrator availability, notifications (refer to 3.3).
 - **Clinic data:** Clinic profile and hours, doctors and their schedules, services, knowledge base (refer to 3.4).

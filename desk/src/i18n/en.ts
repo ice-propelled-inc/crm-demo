@@ -148,6 +148,7 @@ export const en = {
   'conv.rec.call': 'Call recording',
   'conv.rec.ai': 'AI assistant part',
   'conv.rec.admin': '{admin} part',
+  'conv.rec.download': 'Download the recording',
 
   'notif.title': 'Notifications',
   'notif.off': 'Turned off',

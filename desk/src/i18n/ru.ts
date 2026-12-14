@@ -150,6 +150,7 @@ export const ru: Record<TKey, string> = {
   'conv.rec.call': 'Запись звонка',
   'conv.rec.ai': 'Часть ИИ-ассистента',
   'conv.rec.admin': 'Часть: {admin}',
+  'conv.rec.download': 'Скачать запись',
 
   'notif.title': 'Уведомления',
   'notif.off': 'Выключены',

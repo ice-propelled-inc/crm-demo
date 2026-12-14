@@ -1,11 +1,14 @@
 /* Conversations: call recordings, transcripts, chat histories and the notifications sent. */
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AudioLines, Bell, ChevronDown, Mail, MessageSquareText, MessagesSquare, Phone, Smartphone } from 'lucide-react';
+import { AudioLines, Bell, ChevronDown, Download, Mail, MessageSquareText, MessagesSquare, Phone, Smartphone } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { useI18n } from '@/i18n';
 import { useLabels } from '@/hooks';
 import { navigate } from '@/lib/router';
+import { callFn } from '@/live/api';
+import { saveBlob } from '@/lib/transcripts';
+import { toast } from 'sonner';
 import { actorOf, isChat, reasonLabel, statusLabel } from '@/lib/labels';
 import { fmtDuration } from '@/lib/time';
 import { cn } from '@/lib/cn';
@@ -18,6 +21,65 @@ type ChannelF = 'all' | 'phone' | 'chat';
 type ActorF = 'all' | 'ai' | 'staff';
 const COLS = '@3xl:grid-cols-[minmax(7rem,1.5fr)_auto_minmax(5rem,0.8fr)_minmax(6rem,1.2fr)_auto_auto]';
 const NOTIF_COLS = '@3xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]';
+
+// Vapi keeps its recordings in a private bucket: the stored URL does not open. The backend gives a signed URL
+// that expires soon, so the page asks for it when the row opens and again before a download or after an error.
+const PRIVATE_VAPI = /\.r2\.cloudflarestorage\.com\//;
+const AUDIO_EXT: Record<string, string> = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/mpeg': 'mp3', 'audio/webm': 'webm', 'audio/mp4': 'm4a' };
+
+function Recording({ callId, url, label, file }: { callId: string; url: string; label: string; file: string }) {
+  const { t } = useI18n();
+  const vapi = PRIVATE_VAPI.test(url);
+  const twilio = url.includes('api.twilio.com');
+  const [src, setSrc] = useState(vapi ? '' : url);
+  const [retried, setRetried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const link = async () => (vapi ? (await callFn<{ url: string }>('admin', { action: 'recording-link', call_id: callId })).url : url);
+
+  useEffect(() => {
+    if (vapi) link().then(setSrc, e => toast.error((e as Error).message));
+  }, [callId, url]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onError = () => {
+    if (!vapi || retried) return;
+    setRetried(true);
+    link().then(setSrc, () => undefined);
+  };
+
+  const save = async () => {
+    setBusy(true);
+    let target = '';
+    try {
+      target = await link();
+      // no-store: the player may have the same file cached without the CORS header.
+      const res = await fetch(target, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const ext = AUDIO_EXT[blob.type.split(';')[0]] || target.split('?')[0].split('.').pop() || 'audio';
+      saveBlob(`${file}.${ext}`, blob);
+    } catch (e) {
+      // The file host may not allow a read from the page: open the file in a new tab, the browser saves or plays it.
+      if (target) window.open(target, '_blank', 'noopener');
+      else toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-1">
+      <span className="text-xs text-muted">{label}</span>
+      <div className="flex items-center gap-1">
+        <audio controls preload="none" src={src || undefined} onError={onError} className="h-9 max-w-full" />
+        {!twilio && (
+          <Tip content={t('conv.rec.download')}>
+            <Button variant="ghost" size="icon-sm" onClick={save} disabled={busy} aria-label={t('conv.rec.download')}><Download /></Button>
+          </Tip>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function Conversations() {
   const { t, tk, lang, fmt } = useI18n();
@@ -120,16 +182,12 @@ export function Conversations() {
                           {(c.recording_url || c.admin_recording_url) && (
                             <div className="flex flex-wrap gap-3">
                               {c.recording_url && (
-                                <div className="grid gap-1">
-                                  <span className="text-xs text-muted">{c.twilio_call_sid ? t('conv.rec.call') : t('conv.rec.ai')}</span>
-                                  <audio controls preload="none" src={c.recording_url} className="h-9 max-w-full" />
-                                </div>
+                                <Recording callId={c.id} url={c.recording_url} file={`${c.business || 'call'}-${c.started_at.slice(0, 16).replace(/[T:]/g, '-')}-ai`}
+                                  label={c.twilio_call_sid ? t('conv.rec.call') : t('conv.rec.ai')} />
                               )}
                               {c.admin_recording_url && (
-                                <div className="grid gap-1">
-                                  <span className="text-xs text-muted">{t('conv.rec.admin', { admin: L('admin') })}</span>
-                                  <audio controls preload="none" src={c.admin_recording_url} className="h-9 max-w-full" />
-                                </div>
+                                <Recording callId={c.id} url={c.admin_recording_url} file={`${c.business || 'call'}-${c.started_at.slice(0, 16).replace(/[T:]/g, '-')}-admin`}
+                                  label={t('conv.rec.admin', { admin: L('admin') })} />
                               )}
                             </div>
                           )}
