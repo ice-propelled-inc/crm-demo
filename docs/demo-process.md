@@ -42,7 +42,7 @@ The system keeps all data automatically during the conversation. The system reco
 
 ### 3.3 AI Assistant settings
 
-**Operation mode:** The clinic has one operation mode. The administrator sets it.
+**Operation mode:** The clinic has one operation mode. The owner sets it.
 
 | Mode | Phone call | Chat |
 |---|---|---|

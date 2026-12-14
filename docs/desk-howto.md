@@ -23,7 +23,8 @@ Select the business in the **Business** menu.
 1. Open **AI assistant → Mode and notifications**.
 2. Select **Available**, **Busy** or **Offline**.
 
-The operation mode uses this value. For example, in some modes the AI answers at once when you are Busy or Offline.
+The operation mode uses this value (refer to "Operation mode and notifications"). In **Overflow** mode, the AI answers
+at once when you are Busy or Offline. A handoff reaches you live only when you are Available.
 
 ### Answer a call or a chat
 
@@ -69,6 +70,19 @@ Open **Schedule** to see the appointments of each day.
 1. Open **AI assistant → Mode and notifications**.
 2. Select the **Operation mode**: **Copilot** (staff-led), **Overflow** (availability-based) or **Autonomous** (AI-led).
 3. Set the **Notifications** for the customers.
+
+How the modes work:
+
+| Mode | Who answers a new call or chat first | If the administrator does not answer |
+|---|---|---|
+| **Copilot** | The administrator, always. The AI shows the collected data and suggestions. | The AI takes a message and creates a callback task. The AI does not book. |
+| **Overflow** (default) | The administrator, if **Available**. The AI, at once, if **Busy** or **Offline**. | The AI answers and can book. |
+| **Autonomous** | The AI, at once. The administrator can watch **Live conversation**. | — |
+
+By default, a call rings the administrator for 5 seconds, and a chat waits 30 seconds for the administrator.
+
+When the AI sends a conversation to a person (handoff), only an **Available** administrator gets it live.
+If the administrator is **Busy** or **Offline**, the system creates a callback task.
 
 ### Business data
 
