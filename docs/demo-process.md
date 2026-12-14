@@ -528,9 +528,85 @@ default: the last 30 days). Then download all calls and chats of the period:
 Backend: The admin action `transcripts { business, from, to }` (owner). One export contains a maximum of 5000 conversations.
 The table `call_tools` keeps the tool calls (migration `20261207000000_call_tools.sql`). The functions `vapi-webhook` and
 `chat` write to this table. Conversations from before this migration have no tool calls in the export.
+Before 15 Dec 2026 the service role had no privileges on `call_tools`, so the table stayed empty. Migration
+`20261215000000_call_tools_grant.sql` corrects this.
 
 The server masks the phone numbers. Only the first 3 digits and the last 4 digits stay. The other digits become `*`
 (`+141****1234`). The masks apply to these items:
 - The phone number of the conversation.
 - The fields with "phone" in the name (collected fields, appointments, tool arguments).
 - The numbers of 10 to 15 digits in messages and in tool results.
+
+### 10.11 Open questions for the FAQ
+
+Open Business data → **FAQ** (Live, business owner only). The card **Open questions** shows the customer questions
+that the AI assistant did not answer. The system finds them in two ways:
+
+- **Rules (automatic, no cost):** The backend checks each conversation one time when the card opens. It checks
+  conversations that ended, and chats with no change for 2 hours. A question is open when:
+  - the AI says that it does not know, cannot answer or confirm, or will check with the team;
+  - the conversation goes to the administrator (handoff);
+  - the customer asks the same question again.
+
+  The rules ignore short turns, line checks ("are you there?") and requests to speak to a person.
+- **AI scan (on demand):** Select the period (7, 30 or 90 days) and click **Find with AI**. The LLM (`LLM_MODEL`) reads
+  the conversations, newest first, to a maximum of 60 000 characters. It returns the questions that the FAQ does not
+  answer. Questions with the same meaning become one question. The model cost applies to each scan.
+
+For each question, write the answer and click **Add to FAQ**. You can change the text of the question. The question
+and the answer go into the FAQ draft. Then save the data. The save rebuilds the prompt, sends it to Vapi and closes
+the questions. There is no dismiss button. If the business cannot give this information, write that as the answer
+(for example "We cannot give this information by phone"). Then the AI gives this answer.
+
+A question that is the same as an open question adds 1 to its count of conversations. A question that is the same as
+a FAQ question or an answered question does not come back.
+
+Backend: The admin actions `faq-questions { business }` (rule scan, then the open list) and `faq-scan { business, days }`
+(owner). The action `data` closes the questions in `resolve_questions`. The table `faq_questions` and the column
+`calls.faq_scanned_at` come from migration `20261216000000_faq_questions.sql`. The code is in `_shared/faq.ts`.
+
+### 10.12 Quality scoring
+
+Open **Conversations** (Live, business owner only). Select up to 30 conversations with the check boxes, or click
+**Select shown**. Then click **Score quality**. The Edge Function `quality` scores each conversation and stores the
+result in the table `quality_scores`. A new scoring of a conversation replaces the old result.
+
+| Metric | How | Cost |
+|---|---|---|
+| AI repeats | AI sentences (4 words or more) said again, same text or at least 60 % the same words | None (rules) |
+| Booking confirmation repeats | The same, for sentences with booking details (date, time, weekday, "booked", "all set"). Counted apart, because a read-back of the booking is expected. | None (rules) |
+| Customer repeats | Customer questions asked again | None (rules) |
+| Unanswered questions, abuse, hacking attempts, requests for a person | One LLM request (`LLM_MODEL`) for each conversation, with quotes | Model cost |
+| Reply delay (calls) | Vapi `turnLatencies` (ms): average, standard deviation, p90, maximum, replies slower than expected | None |
+
+The expected reply delay is in the shared harness: Agent harness → `quality.expected_latency_ms` (default 1500 ms).
+The table shows for each call the difference from the expected value (Δ expected) and from the average of the shown
+calls (Δ average). The summary shows the pooled average and standard deviation of all measured replies.
+
+`vapi-webhook` stores the reply delays in `calls.latency` at the end of each call. For older calls, the scoring reads
+them from the Vapi API one time (`GET /call/{id}`, `artifact.performanceMetrics`). The transcript export contains the
+delays (JSON: `latency`, `expected_latency_ms`; Markdown: the line "Reply delays, ms").
+
+Claude skill: `.claude/skills/quality-scoring`. Give Claude a transcript export file (Markdown or JSON) and ask for
+quality scores. The script `score.py` counts the repeats and the delays with the same rules as the backend. Claude
+finds the other items itself. There is no backend or API cost.
+
+Migration: `20261217000000_quality_scores.sql`.
+
+### 10.13 Prompt version history
+
+Open Business data → **History** (Live). All users of the business can see the history. When the data is public
+(PIN mode or the switch `public_read`), everybody can see it. Each version shows the date, the reason and the prompt
+text that the version made (**Prompt** → phone or chat).
+
+- The backend keeps the 10 newest versions of each business. It also keeps the "created" version, because
+  "Reset to seed files" needs it.
+- A new version is made when the business data is saved, reset or rolled back. A change of the shared harness also
+  makes a new version for each business whose prompt changed (reason "shared harness changed").
+- Only the owner can roll back (**Restore**). The rollback saves the data of that version again, rebuilds the prompt
+  and sends it to Vapi. If the shared harness or the code changed after that version, the new prompt is a little
+  different from the stored text. The desk shows a warning before this rollback.
+- Versions saved before this function have no prompt text.
+
+Backend: the admin action `history { business }` returns the versions with `prompt_phone`, `prompt_chat` and `differs`
+(users of the business). `restore` stays owner only. Migration: `20261218000000_prompt_history.sql`.

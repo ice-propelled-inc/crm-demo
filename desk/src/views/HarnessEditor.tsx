@@ -57,6 +57,7 @@ const GROUPS: { icon: ReactNode; title: TKey; fields: FieldDef[] }[] = [
     { path: 'phone.interrupt_words', kind: 'number', label: 'harness.interrupt', hint: 'harness.interruptHelp' },
     { path: 'phone.end_after_silence_sec', kind: 'number', label: 'harness.endSilence' },
     { path: 'phone.silence', kind: 'silence', label: 'harness.silence', hint: 'harness.silenceHelp' },
+    { path: 'quality.expected_latency_ms', kind: 'number', label: 'harness.expectedLatency', hint: 'harness.expectedLatencyHelp' },
   ] },
   { icon: <Mic />, title: 'harness.g.phoneModel', fields: [
     { path: 'phone.model_provider', kind: 'string', label: 'harness.modelProvider' },

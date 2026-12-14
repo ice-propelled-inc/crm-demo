@@ -36,6 +36,8 @@ export interface AppState {
   dataDirty: boolean;
   /** Business data being edited (kept while the presenter moves between pages). */
   dataDraft: { config: AgentConfig; schedule: Schedule } | null;
+  /** Open FAQ questions answered in the draft: marked "answered" when the draft is saved. */
+  faqResolved: number[];
   replayRunning: string | null;
   replaySpeed: number;
   softphone: 'off' | 'connecting' | 'ready' | 'error';
@@ -67,6 +69,7 @@ export const useApp = create<AppState>()(() => ({
   lineStatus: null,
   dataDirty: false,
   dataDraft: null,
+  faqResolved: [],
   replayRunning: null,
   replaySpeed: 2,
   softphone: 'off',

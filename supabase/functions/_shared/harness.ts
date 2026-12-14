@@ -16,6 +16,7 @@ export type Harness = {
     silence: { after_sec: number; max_times: number; prompt: string }[];  // what the assistant says on silence
   };
   chat: { model: string; temperature: number };  // model: empty = the LLM_MODEL secret
+  quality: { expected_latency_ms: number };      // quality scoring: the expected AI reply delay on calls
 };
 
 export const HARNESS_DEFAULTS: Harness = {
@@ -58,6 +59,7 @@ export const HARNESS_DEFAULTS: Harness = {
     ],
   },
   chat: { model: "", temperature: 0.3 },
+  quality: { expected_latency_ms: 1500 },
 };
 
 const isObj = (v: unknown): v is Record<string, any> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
@@ -86,6 +88,7 @@ export function checkHarness(h: any): string | null {
   if (!num(p.temperature, 0, 2) || !num(h.chat?.temperature, 0, 2)) return "temperature must be from 0 to 2";
   if (!num(p.interrupt_words, 0, 10)) return "interrupt_words must be from 0 to 10";
   if (!num(p.end_after_silence_sec, 10, 3600)) return "end_after_silence_sec must be from 10 to 3600";
+  if (!num(h.quality?.expected_latency_ms, 100, 20000)) return "expected_latency_ms must be from 100 to 20000";
   if (!Array.isArray(p.silence)) return "harness phone.silence must be a list";
   for (const s of p.silence) {
     if (!num(s?.after_sec, 1, 600) || !num(s?.max_times, 1, 100) || !String(s?.prompt || "").trim()) {

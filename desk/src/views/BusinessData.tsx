@@ -11,6 +11,7 @@ import { cn } from '@/lib/cn';
 import { Badge, Button, Card, CardHeader, Field, Input, Modal, PageHead, Segmented, Select, Switch, Textarea } from '@/components/ui';
 import type { Hours } from '@/types';
 import { DataSaveBar, HistoryButton, update, type Draft } from './dataTools';
+import { OpenQuestions } from './OpenQuestions';
 
 type Tab = 'profile' | 'resources' | 'services' | 'faq';
 // Wording of this business on the desk and in the AI data (resource_field stays: the tools use it).
@@ -66,7 +67,7 @@ export function BusinessData() {
         actions={
           <>
             {!owner && <Badge tone="violet">{t('role.readOnly')}</Badge>}
-            {live && owner && <HistoryButton business={business.id} />}
+            {live && <HistoryButton business={business.id} />}
             {owner && <Button variant="ghost" onClick={() => setConfirmReset(true)}><RotateCcw />{t('data.reset')}</Button>}
             {platform && business.id !== 'dental' && <Button variant="ghost" onClick={() => setConfirm('archive')}><Archive />{t('biz.archive')}</Button>}
             {platform && business.id !== 'dental' && <Button variant="ghost" className="text-rose-600" onClick={() => setConfirm('delete')}><Trash2 />{t('biz.delete')}</Button>}
@@ -228,6 +229,7 @@ export function BusinessData() {
         </Card>
       )}
 
+      {tab === 'faq' && live && owner && <OpenQuestions />}
       {tab === 'faq' && (
         <Card>
           <CardHeader icon={<BookOpen />} title={t('data.faq')} sub={t('data.faq.count', { n: c.knowledge_base.faq.length })} right={

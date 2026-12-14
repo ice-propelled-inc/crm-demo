@@ -3,6 +3,7 @@
 // Configure the assistant's server URL to <functions>/vapi-webhook?biz=<business set> with the header
 // x-vapi-secret = VAPI_SECRET (scripts/deploy_vapi_assistant.py does this).
 import { db, digits, env, json, logTool, normBiz, systemMessage } from "../_shared/common.ts";
+import { latencyOf } from "../_shared/quality.ts";
 import { runTool } from "../_shared/tools.ts";
 
 // Find the call row created by twilio-voice (matched by caller number) or fake-call (by metadata), or create one.
@@ -108,6 +109,9 @@ Deno.serve(async (req) => {
         const callId = await ensureCall(msg.call, business);
         const url = msg.recordingUrl ?? msg.artifact?.recordingUrl ?? msg.artifact?.recording?.mono?.combinedUrl;
         if (url) await db.from("calls").update({ recording_url: url }).eq("id", callId);
+        // Reply delays of the AI (Vapi turnLatencies) for the quality scoring and the transcript export.
+        const latency = latencyOf(msg.artifact);
+        if (latency) await db.from("calls").update({ latency }).eq("id", callId);
         // Why Vapi ended its part of the call (for example "customer-ended-call" or a pipeline error):
         // shown in the transcript so failed calls can be diagnosed from the Call Desk.
         if (msg.endedReason) await systemMessage(callId, `AI assistant call ended: ${msg.endedReason}`);

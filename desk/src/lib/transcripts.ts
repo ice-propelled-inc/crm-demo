@@ -13,6 +13,8 @@ export interface ExportCall {
   mode: string;
   outcome: string | null;
   handoff_reason: string | null;
+  /** Reply delays of the AI on calls (Vapi turnLatencies, ms); null for chats and calls without data. */
+  latency: { turns: number[]; model_avg?: number | null; voice_avg?: number | null; transcriber_avg?: number | null; endpointing_avg?: number | null } | null;
   state: { stage: string | null; script_step: string | null; fields: Record<string, unknown>; handoff_reason: string | null } | null;
   appointments: { start: string; end: string; status: string; [k: string]: unknown }[];
   messages: { speaker: 'ai' | 'caller' | 'admin' | 'system'; text: string; created_at: string }[];
@@ -26,6 +28,8 @@ export interface TranscriptExport {
   to: string;
   timezone: string;
   exported_at: string;
+  /** The expected AI reply delay on calls (harness quality.expected_latency_ms). */
+  expected_latency_ms: number | null;
   prompts: { phone: string; chat: string };
   calls: ExportCall[];
 }
@@ -55,6 +59,16 @@ const fence = (text: string) => {
   return `${ticks}\n${text}\n${ticks}`;
 };
 
+// "avg 1595 ± 757, p90 2600, max 3400, 3 of 10 over 1500; turns 900, 1200, ..."
+function latencyLine(turns: number[], expected: number | null) {
+  const n = turns.length;
+  const avg = turns.reduce((a, b) => a + b, 0) / n;
+  const std = Math.sqrt(turns.reduce((a, b) => a + (b - avg) ** 2, 0) / n);
+  const s = [...turns].sort((a, b) => a - b);
+  const over = expected ? `, ${turns.filter(t => t > expected).length} of ${n} over ${expected}` : '';
+  return `avg ${Math.round(avg)} ± ${Math.round(std)}, p90 ${s[Math.min(n - 1, Math.ceil(0.9 * n) - 1)]}, max ${s[n - 1]}${over}; turns ${turns.join(', ')}`;
+}
+
 export function toMarkdown(x: TranscriptExport): string {
   const phone = x.calls.filter(c => c.channel === 'phone').length;
   const out: string[] = [
@@ -62,6 +76,7 @@ export function toMarkdown(x: TranscriptExport): string {
     '',
     `Period: ${x.from} to ${x.to}, time zone ${x.timezone}. Exported ${inTz(x.exported_at, x.timezone, true)}.`,
     `Conversations: ${x.calls.length} (phone calls ${phone}, chats ${x.calls.length - phone}).`,
+    ...(x.expected_latency_ms ? [`Expected AI reply delay on calls: ${x.expected_latency_ms} ms.`] : []),
     '',
     '## Current prompts',
     '',
@@ -87,6 +102,7 @@ export function toMarkdown(x: TranscriptExport): string {
       ['Last mode', c.mode],
       ['Outcome', c.outcome || 'none'],
       ['Handoff reason', c.handoff_reason || c.state?.handoff_reason],
+      ['Reply delays, ms', c.latency?.turns?.length ? latencyLine(c.latency.turns, x.expected_latency_ms) : null],
       ['Funnel stage', c.state?.stage],
       ['Script step', c.state?.script_step],
       ['Collected fields', c.state?.fields && Object.keys(c.state.fields).length ? oneLine(c.state.fields) : null],

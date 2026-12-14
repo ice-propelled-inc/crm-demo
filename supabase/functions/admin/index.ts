@@ -23,6 +23,9 @@
 //   transcripts { business, from, to }          owner: calls and chats of the days from..to (YYYY-MM-DD, the business
 //                                                 time zone) with messages, tool calls, outcome and the current
 //                                                 prompts, for analysing and improving the prompt
+//   faq-questions { business }                 owner: the open questions for the FAQ (runs the free rule scan first)
+//   faq-scan    { business, days }              owner: the LLM finds open questions in the conversations of the last days
+//   data ... resolve_questions: [id]            the open questions the owner answered in this save become "answered"
 //   harness-get {}                              the shared agent harness and the defaults in code
 //   harness     { harness }                     save the shared harness and push every business to Vapi
 //   business-create { id, label, label_ru?, icon?, from, owner_email, name?, timezone?, currency? }
@@ -46,6 +49,7 @@ import { agentPrompt, deleteAssistant, pushToVapi, switchPhoneLine } from "../_s
 import { checkHarness, dropHarnessCache, HARNESS_DEFAULTS, harnessFor, mergeHarness, sharedHarness } from "../_shared/harness.ts";
 import { observe } from "../_shared/observer.ts";
 import { sendDueReminders } from "../_shared/notify.ts";
+import { scanLlm, scanRules } from "../_shared/faq.ts";
 
 const MODES = ["copilot", "overflow", "autonomous"];
 const AVAILABILITY = ["available", "busy", "offline"];
@@ -98,10 +102,30 @@ async function saveData(business: string, config: any, schedule: any, note: stri
   const { error } = await db.from("business_data")
     .upsert({ business, config, schedule, updated_at: new Date().toISOString() });
   if (error) throw new Error(error.message);
-  await db.from("business_data_history").insert({ business, config, schedule, note });
   dropConfigCache(business);
+  await addVersion(business, config, schedule, note);
   const fresh = await loadConfig(business);
   return pushToVapi(business, fresh.config, fresh.schedule).catch((e) => `failed: ${(e as Error).message}`);
+}
+
+const KEEP_VERSIONS = 10;
+
+// The prompts the data makes with the current harness (as the export and the preview build them).
+async function promptsOf(config: any, schedule: any) {
+  const c = structuredClone(config), sch = structuredClone(schedule);
+  c.clinic = c.clinic || c.business;
+  sch.doctors = sch.doctors || sch.resources;
+  const h = await harnessFor(c);
+  return { prompt_phone: agentPrompt(c, sch, "phone", h), prompt_chat: agentPrompt(c, sch, "chat", h, "(today)") };
+}
+
+// A version of the business data with its prompt text. Keeps the 10 newest (and the "created" version).
+async function addVersion(business: string, config: any, schedule: any, note: string) {
+  const prompts = await promptsOf(config, schedule).catch(() => ({ prompt_phone: null, prompt_chat: null }));
+  await db.from("business_data_history").insert({ business, config, schedule, note, ...prompts });
+  const { data: old } = await db.from("business_data_history").select("id").eq("business", business).or("note.is.null,note.neq.created")
+    .order("created_at", { ascending: false }).range(KEEP_VERSIONS, KEEP_VERSIONS + 500);
+  if (old?.length) await db.from("business_data_history").delete().in("id", old.map((r: any) => r.id));
 }
 
 async function checkAll(config: any, schedule: any, shared?: any): Promise<string | null> {
@@ -166,11 +190,18 @@ async function saveHarness(harness: any, note: string) {
   for (const { id } of list || []) {
     const { config, schedule } = await loadConfig(id);
     vapi[id] = await pushToVapi(id, config, schedule).catch((e) => `failed: ${(e as Error).message}`);
+    // The shared harness is part of every prompt: a new version when the prompt of this business changed.
+    const { data: last } = await db.from("business_data_history").select("prompt_phone,prompt_chat").eq("business", id)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const now = await promptsOf(config, schedule).catch(() => null);
+    if (now && (now.prompt_phone !== last?.prompt_phone || now.prompt_chat !== last?.prompt_chat)) {
+      await addVersion(id, config, schedule, note.startsWith("restored") ? "harness restored" : "harness");
+    }
   }
   return { ok: true, vapi };
 }
 
-const OWNER_ACTIONS = new Set(["data", "reset-data", "preview", "transcripts", "harness-get", "users-list", "user-add", "user-remove", "user-mfa"]);
+const OWNER_ACTIONS = new Set(["faq-questions", "faq-scan", "data", "reset-data", "preview", "transcripts", "harness-get", "users-list", "user-add", "user-remove", "user-mfa"]);
 const CALL_ACTIONS = new Set(["chat-join", "takeover", "recording-upload", "recording-saved", "chat-end", "chat-reply"]);
 const PLATFORM_ACTIONS = new Set(["harness", "business-create", "business-update", "business-delete", "reminders", "owner-set", "platform-settings"]);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -234,7 +265,7 @@ async function transcripts(business: string, from: string, to: string) {
   const { config, schedule } = await loadConfig(business);
   const tz = config.clinic?.timezone || "UTC";
   const calls = await allRows((a, b) => db.from("calls")
-    .select("id,channel,phone,started_at,ended_at,status,mode,outcome,handoff_reason")
+    .select("id,channel,phone,started_at,ended_at,status,mode,outcome,handoff_reason,latency")
     .eq("business", business).gte("started_at", midnight(from, tz)).lt("started_at", midnight(nextDay(to), tz))
     .order("started_at").range(a, b));
   if (calls.length > MAX_EXPORT_CALLS) throw new Denied(400, `Too many calls (${calls.length}); choose a shorter period`);
@@ -261,6 +292,7 @@ async function transcripts(business: string, from: string, to: string) {
   const h = await harnessFor(config);
   return {
     business, name: config.clinic?.name || business, from, to, timezone: tz, exported_at: new Date().toISOString(),
+    expected_latency_ms: h.quality?.expected_latency_ms ?? null,
     prompts: { phone: agentPrompt(config, schedule, "phone", h), chat: agentPrompt(config, schedule, "chat", h, "(today)") },
     calls: calls.map((c) => maskPhones({
       ...c,
@@ -280,7 +312,14 @@ async function authorize(who: Who | null, action: string, body: any, business: s
     return requireRole(who, business, ownerPart ? "owner" : "admin");
   }
   if (action === "history" || action === "restore") {
-    return body.business === "*" ? requirePlatform(who) : requireRole(who, business, "owner");
+    if (body.business === "*") return requirePlatform(who);
+    if (action === "history") {
+      // The users of the business read the prompt versions; everybody when the data is public. Owner: rollback.
+      const s = await authSettings();
+      if (s.public_read || !s.oauth_required) return;
+      return requireRole(who, business, "admin");
+    }
+    return requireRole(who, business, "owner");
   }
   if (OWNER_ACTIONS.has(action)) return requireRole(who, business, "owner");
   if (PLATFORM_ACTIONS.has(action)) return requirePlatform(who);
@@ -400,7 +439,27 @@ Deno.serve(async (req) => {
       case "data": {
         const bad = await checkAll(body.config, body.schedule);
         if (bad) return json({ error: bad }, 400);
-        return json({ ok: true, vapi: await saveData(business, body.config, body.schedule, "saved") });
+        const vapi = await saveData(business, body.config, body.schedule, "saved");
+        const answered = (Array.isArray(body.resolve_questions) ? body.resolve_questions : []).map(Number).filter(Number.isFinite);
+        if (answered.length) {
+          const now = new Date().toISOString();
+          await db.from("faq_questions").update({ status: "answered", answered_at: now, updated_at: now })
+            .eq("business", business).in("id", answered);
+        }
+        return json({ ok: true, vapi });
+      }
+
+      case "faq-questions": {
+        const added = await scanRules(business);
+        const { data, error } = await db.from("faq_questions").select("id,question,call_id,source,reason,hits,created_at,updated_at")
+          .eq("business", business).eq("status", "open").order("hits", { ascending: false }).order("updated_at", { ascending: false }).limit(200);
+        if (error) throw new Error(error.message);
+        return json({ ok: true, added, questions: data || [] });
+      }
+
+      case "faq-scan": {
+        const days = Math.min(Math.max(Number(body.days) || 30, 1), 365);
+        return json({ ok: true, ...(await scanLlm(business, days)) });
       }
 
       case "reset-data": {
@@ -413,17 +472,30 @@ Deno.serve(async (req) => {
         const { config, schedule } = await seedConfig(business);
         config.clinic = config.clinic || config.business;
         schedule.doctors = schedule.doctors || schedule.resources;
-        await db.from("business_data_history").insert({ business, config, schedule, note: "reset" });
+        await addVersion(business, config, schedule, "reset");
         const vapi = await pushToVapi(business, config, schedule).catch((e) => `failed: ${(e as Error).message}`);
         return json({ ok: true, vapi });
       }
 
       case "history": {
-        const who = body.business === "*" ? "*" : business;
-        const { data, error } = await db.from("business_data_history").select("id,note,created_at")
-          .eq("business", who).order("created_at", { ascending: false }).limit(50);
+        if (body.business === "*") {
+          const { data, error } = await db.from("business_data_history").select("id,note,created_at")
+            .eq("business", "*").order("created_at", { ascending: false }).limit(50);
+          if (error) throw new Error(error.message);
+          return json({ ok: true, versions: data });
+        }
+        // The versions of a business with their prompt text. "differs": a rollback now makes another prompt than
+        // the stored one (the shared harness or the code changed after that version).
+        const { data, error } = await db.from("business_data_history").select("id,note,created_at,config,schedule,prompt_phone,prompt_chat")
+          .eq("business", business).order("created_at", { ascending: false }).limit(KEEP_VERSIONS + 1);
         if (error) throw new Error(error.message);
-        return json({ ok: true, versions: data });
+        const versions = [];
+        for (const v of data || []) {
+          const now = v.prompt_phone == null ? null : await promptsOf(v.config, v.schedule).catch(() => null);
+          versions.push({ id: v.id, note: v.note, created_at: v.created_at, prompt_phone: v.prompt_phone, prompt_chat: v.prompt_chat,
+            differs: now ? now.prompt_phone !== v.prompt_phone || now.prompt_chat !== v.prompt_chat : null });
+        }
+        return json({ ok: true, versions });
       }
 
       case "restore": {

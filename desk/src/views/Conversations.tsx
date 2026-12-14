@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { AudioLines, Bell, ChevronDown, Download, Mail, MessageSquareText, MessagesSquare, Phone, Smartphone } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { useI18n } from '@/i18n';
-import { useLabels } from '@/hooks';
+import { useLabels, useRole } from '@/hooks';
+import { MAX_SCORE, QualityPanel } from './Quality';
 import { navigate } from '@/lib/router';
 import { callFn } from '@/live/api';
 import { saveBlob } from '@/lib/transcripts';
@@ -95,6 +96,15 @@ export function Conversations() {
   const [channel, setChannel] = useState<ChannelF>('all');
   const [actor, setActor] = useState<ActorF>('all');
   const [open, setOpen] = useState<string | null>(null);
+  const dataMode = useApp(s => s.mode);
+  const role = useRole();
+  const canScore = dataMode === 'live' && role === 'owner';
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const toggle = (id: string) => setSel(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else if (next.size < MAX_SCORE) next.add(id);
+    return next;
+  });
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -125,6 +135,8 @@ export function Conversations() {
         ]} />
       </FilterBar>
 
+      {canScore && <QualityPanel calls={calls} selected={sel} visible={list.map(c => c.id)} onSelect={setSel} />}
+
       <Card className="mb-5 overflow-hidden">
         <CardHeader icon={<MessagesSquare />} title={t('conv.history')} right={<Badge>{list.length}</Badge>} />
         <ListGrid cols={COLS}>
@@ -143,6 +155,10 @@ export function Conversations() {
                 <Fragment key={c.id}>
                   <li className={cn(listRow, 'transition-colors', isOpen ? 'bg-surface-2' : 'hover:bg-surface-2/60')}>
                     <div className="flex min-w-0 items-center gap-3">
+                      {canScore && (
+                        <input type="checkbox" checked={sel.has(c.id)} onChange={() => toggle(c.id)} aria-label={t('q.select')}
+                          className="size-4 shrink-0 cursor-pointer accent-violet-600" />
+                      )}
                       <Avatar text="" size={34} seed={c.id} icon={isChat(c) ? <MessageSquareText /> : <Phone />}
                         className={isChat(c) ? 'from-violet-400 to-indigo-500' : 'from-teal-400 to-emerald-500'} />
                       <div className="min-w-0">

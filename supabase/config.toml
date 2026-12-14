@@ -36,3 +36,6 @@ verify_jwt = true
 # Web chat: called by the visitor's chat page with the anon key (no admin PIN).
 [functions.chat]
 verify_jwt = true
+
+[functions.quality]
+verify_jwt = true

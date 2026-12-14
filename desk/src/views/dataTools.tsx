@@ -1,11 +1,11 @@
 /* Shared parts of the data editors: the save bar, the version history and the prompt preview. */
 import { useEffect, useState } from 'react';
-import { History, RotateCcw, Save } from 'lucide-react';
+import { FileText, History, RotateCcw, Save } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { loadHistory, previewPrompt, restoreVersion, saveBusinessData } from '@/store/actions';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
-import { usePhoneOpen } from '@/hooks';
+import { usePhoneOpen, usePlatformAdmin, useRole } from '@/hooks';
 import { Badge, Button, Modal, Segmented } from '@/components/ui';
 import type { AgentConfig, Harness, HistoryVersion, Schedule } from '@/types';
 
@@ -44,7 +44,7 @@ export function DataSaveBar() {
       <div className={cn('pointer-events-auto flex items-center gap-2 rounded-2xl border border-line bg-surface/95 p-2 pl-4 shadow-pop backdrop-blur transition',
         draft ? 'opacity-100' : 'opacity-0 translate-y-2 pointer-events-none')}>
         <Badge tone="amber" dot pulse>{t('data.unsaved')}</Badge>
-        <Button variant="ghost" onClick={() => useApp.setState({ dataDraft: null, dataDirty: false })}>{t('data.discard')}</Button>
+        <Button variant="ghost" onClick={() => useApp.setState({ dataDraft: null, dataDirty: false, faqResolved: [] })}>{t('data.discard')}</Button>
         <Button variant="primary" onClick={save} disabled={saving}><Save />{saving ? t('data.saving') : t('data.save')}</Button>
       </div>
     </div>
@@ -59,39 +59,73 @@ export function HistoryDialog({ business, open, onOpenChange, onRestored }: {
   const [list, setList] = useState<HistoryVersion[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<number | null>(null);
+  const [shown, setShown] = useState<number | null>(null);
+  const [ch, setCh] = useState<'phone' | 'chat'>('phone');
+  const [ask, setAsk] = useState<HistoryVersion | null>(null);
+  // Owner of the business (or platform admin for the shared harness): rollback. Other users: read only.
+  const role = useRole();
+  const platform = usePlatformAdmin();
+  const canRestore = business === '*' ? platform : role === 'owner';
   useEffect(() => {
     if (!open) return;
-    setList(null); setError('');
+    setList(null); setError(''); setShown(null); setAsk(null);
     loadHistory(business).then(setList, e => setError((e as Error).message));
   }, [open, business]);
   const note = (n: string | null) => {
     const m = n?.match(/^restored #(\d+)$/);
     if (m) return t('hist.note.restored', { id: m[1] });
-    return n && ['saved', 'created', 'reset'].includes(n) ? t(`hist.note.${n}` as 'hist.note.saved') : n || '';
+    return n && ['saved', 'created', 'reset', 'harness', 'harness restored'].includes(n) ? t(`hist.note.${n.replace(' ', '_')}` as 'hist.note.saved') : n || '';
+  };
+  const restore = async (v: HistoryVersion) => {
+    setAsk(null);
+    setBusy(v.id);
+    const ok = await restoreVersion(business, v.id);
+    setBusy(null);
+    if (ok) { onOpenChange(false); onRestored?.(); }
   };
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title={t('hist.title')} description={t('hist.help')} className="max-w-lg">
+    <Modal open={open} onOpenChange={onOpenChange} title={t('hist.title')} description={t(business === '*' ? 'hist.help' : 'hist.helpPrompt')} className="max-w-3xl">
       {error && <p className="text-[13px] text-rose-600">{error}</p>}
       {!list && !error && <p className="text-[13px] text-muted">{t('common.loading')}</p>}
       {list && !list.length && <p className="text-[13px] text-muted">{t('hist.empty')}</p>}
       {list && list.length > 0 && (
-        <ul className="grid max-h-[60vh] gap-1 overflow-y-auto">
+        <ul className="grid max-h-[65vh] gap-1 overflow-y-auto">
           {list.map((v, i) => (
-            <li key={v.id} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-2">
-              <span className="font-mono text-xs text-muted tnum">#{v.id}</span>
-              <span className="min-w-0 flex-1 text-[13px] text-fg">
-                {fmt.stamp(v.created_at)} <span className="text-muted">· {note(v.note)}</span>
-              </span>
-              {i === 0
-                ? <Badge tone="teal">{t('hist.current')}</Badge>
-                : (
-                  <Button size="sm" variant="ghost" disabled={busy !== null} onClick={async () => {
-                    setBusy(v.id);
-                    const ok = await restoreVersion(business, v.id);
-                    setBusy(null);
-                    if (ok) { onOpenChange(false); onRestored?.(); }
-                  }}><RotateCcw />{busy === v.id ? t('data.saving') : t('hist.restore')}</Button>
+            <li key={v.id} className="rounded-lg px-2 py-1.5 hover:bg-surface-2">
+              <div className="flex items-center gap-2.5">
+                <span className="font-mono text-xs text-muted tnum">#{v.id}</span>
+                <span className="min-w-0 flex-1 text-[13px] text-fg">
+                  {fmt.stamp(v.created_at)} <span className="text-muted">· {note(v.note)}</span>
+                </span>
+                {(v.prompt_phone || v.prompt_chat) && (
+                  <Button size="sm" variant="ghost" onClick={() => setShown(shown === v.id ? null : v.id)} aria-expanded={shown === v.id}>
+                    <FileText />{shown === v.id ? t('hist.hidePrompt') : t('hist.showPrompt')}
+                  </Button>
                 )}
+                {i === 0
+                  ? <Badge tone="teal">{t('hist.current')}</Badge>
+                  : canRestore && (
+                    <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => (v.differs ? setAsk(v) : restore(v))}>
+                      <RotateCcw />{busy === v.id ? t('data.saving') : t('hist.restore')}
+                    </Button>
+                  )}
+              </div>
+              {ask?.id === v.id && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-500/10 p-2 text-[12.5px] text-amber-800 dark:text-amber-200">
+                  <span className="min-w-0 flex-1">{t('hist.differs')}</span>
+                  <Button size="sm" variant="ghost" onClick={() => setAsk(null)}>{t('common.cancel')}</Button>
+                  <Button size="sm" onClick={() => restore(v)}><RotateCcw />{t('hist.restore')}</Button>
+                </div>
+              )}
+              {shown === v.id && (
+                <div className="mt-2">
+                  <Segmented<'phone' | 'chat'> value={ch} onChange={setCh} size="sm" className="mb-2"
+                    options={[{ value: 'phone', label: t('preview.phone') }, { value: 'chat', label: t('preview.chat') }]} />
+                  <pre className="max-h-[45vh] overflow-auto rounded-xl bg-surface-2 p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-fg-2 ring-1 ring-line">
+                    {(ch === 'phone' ? v.prompt_phone : v.prompt_chat) || t('hist.noPrompt')}
+                  </pre>
+                </div>
+              )}
             </li>
           ))}
         </ul>

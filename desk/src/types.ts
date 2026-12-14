@@ -185,8 +185,13 @@ export interface Harness {
     interrupt_words: number; end_after_silence_sec: number; silence: SilenceReaction[];
   };
   chat: { model: string; temperature: number };
+  quality: { expected_latency_ms: number };
 }
-export interface HistoryVersion { id: number; note: string | null; created_at: string }
+export interface HistoryVersion {
+  id: number; note: string | null; created_at: string;
+  /** Business versions: the prompt text the version made, and whether a rollback now makes another prompt. */
+  prompt_phone?: string | null; prompt_chat?: string | null; differs?: boolean | null;
+}
 
 /* ---------- replay.json (scripted demo scenarios) ---------- */
 

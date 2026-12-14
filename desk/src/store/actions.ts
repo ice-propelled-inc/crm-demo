@@ -143,7 +143,7 @@ export async function switchMode(mode: DataMode, force = false) {
   // Demo starts from the seed files; Live loads the database rows.
   const seed = get().seed!;
   const { config, schedule } = normalizeData(clone(seed.config), clone(seed.schedule));
-  set({ mode, config, schedule, settings: defaultSettings(config), dataDirty: false, dataDraft: null, replayRunning: null });
+  set({ mode, config, schedule, settings: defaultSettings(config), dataDirty: false, dataDraft: null, faqResolved: [], replayRunning: null });
   if (mode === 'demo') set({ liveStatus: { text: 'status.demo', tone: 'violet' } });
   if (mode === 'live' && !standalone) await Live.start();
 }
@@ -250,21 +250,47 @@ export async function saveBusinessData(draft: { config: AgentConfig; schedule: S
   if (err) { toast.error(err); return false; }
   if (get().mode === 'live') {
     try {
-      const out = await callFn<{ vapi: string }>('admin', { action: 'data', business: Live.biz(), config: d.config, schedule: d.schedule });
+      const out = await callFn<{ vapi: string }>('admin', { action: 'data', business: Live.biz(), config: d.config, schedule: d.schedule,
+        resolve_questions: get().faqResolved });
       toast.success(t('data.saved', { vapi: out.vapi }));
     } catch (e) { toast.error(t('data.cannotSave', { e: (e as Error).message })); return false; }
   } else {
     toast.success(t('data.savedDemo'));
   }
   const { config, schedule } = normalizeData(d.config, d.schedule);
-  set({ config, schedule, dataDirty: false, dataDraft: null });
+  set({ config, schedule, dataDirty: false, dataDraft: null, faqResolved: [] });
   return true;
+}
+
+/* ---------- Open FAQ questions (Live, owner) ---------- */
+
+export interface FaqQuestion {
+  id: number; question: string; call_id: string | null; source: 'rule' | 'llm'; reason: string | null;
+  hits: number; created_at: string; updated_at: string;
+}
+
+/** The open questions of the business (the backend runs the free rule scan first). */
+export async function loadFaqQuestions() {
+  return (await callFn<{ questions: FaqQuestion[] }>('admin', { action: 'faq-questions', business: Live.biz() })).questions;
+}
+
+/** The LLM finds open questions in the conversations of the last days. */
+export async function scanFaqQuestions(days: number) {
+  return callFn<{ scanned: number; total: number; added: number }>('admin', { action: 'faq-scan', business: Live.biz(), days });
+}
+
+/** Put the answer into the FAQ of the draft; the question is marked "answered" when the draft is saved. */
+export function answerFaqQuestion(q: FaqQuestion, question: string, answer: string) {
+  const s = get();
+  const next = clone(s.dataDraft || { config: s.config!, schedule: s.schedule! });
+  next.config.knowledge_base.faq.push({ q: question.trim(), a: answer.trim() });
+  set({ dataDraft: next, dataDirty: true, faqResolved: [...s.faqResolved, q.id] });
 }
 
 /** Show the saved business_data row (or the seed files when there is none) and drop the draft. */
 async function reloadData() {
   const [row] = await restSelect('business_data', `select=config,schedule&business=eq.${encodeURIComponent(Live.biz())}`);
-  set({ dataDirty: false, dataDraft: null });
+  set({ dataDirty: false, dataDraft: null, faqResolved: [] });
   Live.applyData(row || null);
 }
 
@@ -389,7 +415,7 @@ export async function resetBusinessData() {
   if (get().mode === 'live') { await reloadData(); return true; }
   const seed = get().seed!;
   const { config, schedule } = normalizeData(clone(seed.config), clone(seed.schedule));
-  set({ config, schedule, dataDirty: false, dataDraft: null });
+  set({ config, schedule, dataDirty: false, dataDraft: null, faqResolved: [] });
   return true;
 }
 
