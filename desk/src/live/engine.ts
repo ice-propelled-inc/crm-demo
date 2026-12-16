@@ -132,6 +132,11 @@ export const Live = {
   fakeCall: null as FakeAnswered | null,
   takeover: null as string | null,
   gen: 0,
+  // Settings as the backend has them (initial load, realtime, save answers) and the time of that row. The desk
+  // keeps the value the user clicked for the keys in settingsBusy (a save is waiting or running).
+  savedSettings: null as Settings | null,
+  savedAt: '' as string,
+  settingsBusy: new Set<keyof Settings>(),
 
   biz: () => get().business?.id || 'dental',
   running() { return Boolean(this.sb); },
@@ -190,7 +195,14 @@ export const Live = {
 
   // The Vapi phone line answers as the business opened on the desk: the admin function points the
   // Vapi SIP number at this business's assistant. The badge shows the result.
+  lineSyncing: false,
   async syncPhoneLine() {
+    if (this.lineSyncing) return;   // a second click while the line switches sends nothing
+    this.lineSyncing = true;
+    try { await this.syncPhoneLineOnce(); } finally { this.lineSyncing = false; }
+  },
+
+  async syncPhoneLineOnce() {
     const gen = this.gen;
     const name = get().config?.clinic.name || this.biz();
     const show = (s: StatusBadge) => { if (gen === this.gen) useApp.setState({ lineStatus: s }); };
@@ -220,6 +232,7 @@ export const Live = {
     ]);
     for (const r of [data, settings, calls, states, appts, tasks, notes]) if (r.error) throw new Error(r.error.message);
     this.applyData(data.data);
+    this.savedAt = '';
     this.applySettings(settings.data);
     (states.data || []).forEach((s: Record<string, unknown>) => delete s.calls);
     (calls.data as Call[]).forEach(c => Store.upsertCall(c));
@@ -244,9 +257,11 @@ export const Live = {
     useApp.setState({ config, schedule });
   },
 
-  applySettings(row: Partial<Settings> | null) {
+  applySettings(row: (Partial<Settings> & { updated_at?: string }) | null) {
     const config = get().config;
     if (!config) return;
+    // Realtime sends every save: an echo older than the row the desk already has is ignored (quick clicks).
+    if (row?.updated_at && this.savedAt && row.updated_at < this.savedAt) return;
     const d = defaultSettings(config);
     if (row) {
       if (row.operation_mode) d.operation_mode = row.operation_mode;
@@ -254,6 +269,10 @@ export const Live = {
       const n = row.notifications || ({} as Settings['notifications']);
       d.notifications = { ...d.notifications, ...n, events: { ...d.notifications.events, ...(n.events || {}) } };
     }
+    this.savedSettings = clone(d);
+    if (row?.updated_at) this.savedAt = row.updated_at;
+    const shown = get().settings;
+    if (shown) for (const k of this.settingsBusy) (d as unknown as Record<string, unknown>)[k] = shown[k];
     useApp.setState({ settings: d });
   },
 

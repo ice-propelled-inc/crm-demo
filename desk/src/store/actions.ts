@@ -1,5 +1,6 @@
 /* High-level desk actions: business and mode switching, settings, statuses, takeover, chat, business data. */
 import { toast } from 'sonner';
+import { create } from 'zustand';
 import { CFG, demoEnabled, isLiveConfigured } from '@/config';
 import { Store, useApp, onNewCall, setHandoffNotifier } from '@/store/app';
 import { storage, useUi } from '@/store/ui';
@@ -146,26 +147,84 @@ export async function switchMode(mode: DataMode, force = false) {
   if (mode === 'live' && !standalone) await Live.start();
 }
 
-export async function saveSettings(patch: Partial<Settings>) {
-  const prev = get().settings!;
-  set({ settings: { ...prev, ...patch } });
-  if (get().mode !== 'live') return true;
+/** Requests that run now, by item ("task:<id>" → the new status). The views show the new value and disable the control. */
+export const usePending = create<Record<string, unknown>>()(() => ({}));
+
+/** One request at a time for an item: a second click while it runs sends nothing. */
+async function once<T>(key: string, value: unknown, run: () => Promise<T>): Promise<T | undefined> {
+  if (key in usePending.getState()) return undefined;
+  usePending.setState({ [key]: value });
   try {
-    await callFn('admin', { action: 'settings', business: Live.biz(), ...patch });
-    return true;
-  } catch (e) {
-    set({ settings: prev });
-    toast.error(t('toast.cannotSaveSettings', { e: (e as Error).message }));
-    return false;
+    return await run();
+  } finally {
+    usePending.setState(s => { const n = { ...s }; delete n[key]; return n; }, true);
+  }
+}
+
+type SettingKey = keyof Settings;
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// The last value the user wants for each setting, and the callers that wait for it.
+const wanted: Partial<Record<SettingKey, { value: unknown; done: ((ok: boolean) => void)[] }>> = {};
+
+/**
+ * Save AI assistant settings (operation mode, availability, notifications). The desk shows the new value at once.
+ * A click on the current value sends nothing. Each setting has one request at a time: quick clicks send only the
+ * last value, in order, so the backend ends with the value the user clicked last.
+ */
+export async function saveSettings(patch: Partial<Settings>): Promise<boolean> {
+  const cur = get().settings!;
+  const keys = (Object.keys(patch) as SettingKey[]).filter(k => patch[k] !== undefined && !sameValue(cur[k], patch[k]));
+  if (!keys.length) return true;
+  set({ settings: { ...cur, ...Object.fromEntries(keys.map(k => [k, patch[k]])) } });
+  if (get().mode !== 'live') return true;
+  const results = await Promise.all(keys.map(k => new Promise<boolean>(done => {
+    const w = wanted[k] || (wanted[k] = { value: undefined, done: [] });
+    w.value = patch[k];
+    w.done.push(done);
+    Live.settingsBusy.add(k);
+    void sendSetting(k);
+  })));
+  return results.every(Boolean);
+}
+
+const sendingSettings = new Set<SettingKey>();
+async function sendSetting(k: SettingKey) {
+  if (sendingSettings.has(k)) return;   // the running request sends the newest value when it ends
+  sendingSettings.add(k);
+  const biz = Live.biz();
+  try {
+    while (wanted[k]) {
+      const { value, done } = wanted[k]!;
+      delete wanted[k];
+      // Clicked back to the value the backend already has: nothing to send.
+      if (Live.savedSettings && sameValue(value, Live.savedSettings[k])) { done.forEach(d => d(true)); continue; }
+      try {
+        const out = await callFn<{ settings?: Partial<Settings> & { updated_at?: string } }>('admin', { action: 'settings', business: biz, [k]: value });
+        if (out.settings && Live.biz() === biz) Live.applySettings(out.settings);
+        done.forEach(d => d(true));
+      } catch (e) {
+        done.forEach(d => d(false));
+        toast.error(t('toast.cannotSaveSettings', { e: (e as Error).message }));
+      }
+    }
+  } finally {
+    sendingSettings.delete(k);
+    Live.settingsBusy.delete(k);
+    // Show what the backend has: the last saved value, or the old value after an error.
+    const saved = Live.savedSettings;
+    if (saved && Live.biz() === biz && get().settings) set({ settings: { ...get().settings!, [k]: clone(saved[k]) } });
   }
 }
 
 export async function setAppointmentStatus(id: string, status: string) {
-  if (get().mode === 'live' && Live.sb) {
-    const { error } = await Live.sb.from('appointments').update({ status }).eq('id', id);
-    if (error) { toast.error(t('toast.cannotUpdateStatus', { e: error.message })); return; }
-  }
-  Store.upsertAppointment({ id, status });
+  if (get().appointments[id]?.status === status) return;   // the current status: nothing to send
+  await once(`appt:${id}`, status, async () => {
+    if (get().mode === 'live' && Live.sb) {
+      const { error } = await Live.sb.from('appointments').update({ status }).eq('id', id);
+      if (error) { toast.error(t('toast.cannotUpdateStatus', { e: error.message })); return; }
+    }
+    Store.upsertAppointment({ id, status });
+  });
 }
 
 /** A booking the administrator makes on the desk (Schedule → free slot → form → Save). */
@@ -182,10 +241,13 @@ export async function createBooking(b: { service_id: string; doctor_id: string; 
 }
 
 export async function setTaskStatus(id: string, status: string) {
-  if (get().mode === 'live') {
-    try { await callFn('admin', { action: 'task', id, status }); } catch (e) { toast.error(t('toast.cannotUpdateTask', { e: (e as Error).message })); return; }
-  }
-  Store.upsertTask({ id, status });
+  if (get().tasks[id]?.status === status) return;   // the current status: nothing to send
+  await once(`task:${id}`, status, async () => {
+    if (get().mode === 'live') {
+      try { await callFn('admin', { action: 'task', id, status }); } catch (e) { toast.error(t('toast.cannotUpdateTask', { e: (e as Error).message })); return; }
+    }
+    Store.upsertTask({ id, status });
+  });
 }
 
 // Take over: Live — the admin function moves the call to the softphone (answered automatically) or joins the chat.
@@ -193,6 +255,7 @@ export async function setTaskStatus(id: string, status: string) {
 export async function takeOver(callId: string) {
   if (!get().calls[callId]) return;
   if (get().mode !== 'live') { Replay.takeover(callId); return; }
+  if (Live.takeover === callId) return;   // a takeover of this conversation runs already
   Live.takeover = callId;
   try {
     const out = await callFn<{ message?: string }>('admin', { action: 'takeover', call_id: callId });
@@ -212,7 +275,7 @@ export async function endChat(callId: string) {
     Store.addMessage({ call_id: callId, speaker: 'system', text: 'The administrator ended the chat' });
     return;
   }
-  try { await callFn('admin', { action: 'chat-end', call_id: callId }); } catch (e) { toast.error((e as Error).message); }
+  await once(`chat-end:${callId}`, true, () => callFn('admin', { action: 'chat-end', call_id: callId }).catch(e => { toast.error((e as Error).message); }));
 }
 
 export async function chatReply(callId: string, text: string) {
@@ -382,23 +445,29 @@ export async function changeUser(action: 'user-add' | 'user-remove' | 'owner-set
 
 /** The 2FA flag of a user (applies when 2FA is on for the platform). */
 export async function setUserMfa(business: string, email: string, required: boolean) {
-  try {
-    await callFn('admin', { action: 'user-mfa', business, email, required });
-    toast.success(t(required ? 'users.mfaOn' : 'users.mfaOff', { email }));
-    return true;
-  } catch (e) { toast.error((e as Error).message); return false; }
+  const ok = await once(`mfa:${business}:${email}`, required, async () => {
+    try {
+      await callFn('admin', { action: 'user-mfa', business, email, required });
+      toast.success(t(required ? 'users.mfaOn' : 'users.mfaOff', { email }));
+      return true;
+    } catch (e) { toast.error((e as Error).message); return false; }
+  });
+  return Boolean(ok);
 }
 
 export type AuthToggle = 'public_read' | 'oauth_required' | 'mfa_enabled';
 
 /** Platform toggles: outsiders read the data, mandatory OAuth sign-in (off = PIN mode), 2FA. */
 export async function setAuthToggle(key: AuthToggle, value: boolean) {
-  try {
-    await callFn('admin', { action: 'platform-settings', [key]: value });
-    await refreshMe();
-    toast.success(t(`users.toggle.${key}.${value ? 'on' : 'off'}` as 'users.toggle.public_read.on'));
-    return true;
-  } catch (e) { toast.error((e as Error).message); return false; }
+  const ok = await once(`toggle:${key}`, value, async () => {
+    try {
+      await callFn('admin', { action: 'platform-settings', [key]: value });
+      await refreshMe();
+      toast.success(t(`users.toggle.${key}.${value ? 'on' : 'off'}` as 'users.toggle.public_read.on'));
+      return true;
+    } catch (e) { toast.error((e as Error).message); return false; }
+  });
+  return Boolean(ok);
 }
 
 /* ---------- Versions, prompt preview, shared harness (Live) ---------- */

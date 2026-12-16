@@ -53,7 +53,7 @@ All three providers use this callback URL:
 4. SUPABASE REDIRECT URLS
 -------------------------
 1. Open Authentication -> URL Configuration -> Redirect URLs.
-2. Add: https://ice-propelled-inc.github.io/crm-demo/desk/**
+2. Add: https://ice-propelled-inc.github.io/crm-demo/**
 3. Optional: add http://localhost:8766/** to test sign-in on a local copy of the desk.
 
 
@@ -75,7 +75,7 @@ Use the email that you sign in with. For more than one email, put commas between
    c. Set "Two-factor authentication (2FA)" to on.
    d. At the next sign-in, these users scan a QR code with an authenticator app.
 5. Optional: when all users can sign in, set "Outsiders can read the data" to off.
-6. To show fewer sign-in buttons, change "authProviders" in docs/desk/config.js.
+6. To show fewer sign-in buttons, change "authProviders" in docs/config.js.
 
 
 RECOVERY

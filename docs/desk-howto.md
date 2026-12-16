@@ -1,6 +1,6 @@
 # Desk how-to: administrator and owner
 
-Desk: https://ice-propelled-inc.github.io/crm-demo/desk/. The desk opens in **Live** mode. **Demo** mode (sample data only) opens with the link parameter `?mode=demo`.
+Desk: https://ice-propelled-inc.github.io/crm-demo/. The desk opens in **Live** mode. **Demo** mode is off.
 
 ## Roles
 

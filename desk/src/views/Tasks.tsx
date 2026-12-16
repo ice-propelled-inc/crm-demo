@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookOpen, CalendarClock, Check, Hand, MessagesSquare, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useApp } from '@/store/app';
-import { setTaskStatus } from '@/store/actions';
+import { setTaskStatus, usePending } from '@/store/actions';
 import { useI18n } from '@/i18n';
 import { useLabels, useNow, useSchedCtx } from '@/hooks';
 import { navigate } from '@/lib/router';
@@ -30,6 +30,8 @@ export function Tasks() {
   const ctx = useSchedCtx();
   const tasks = useApp(s => s.tasks);
   const calls = useApp(s => s.calls);
+  const pending = usePending();
+  const busy = (id: string) => `task:${id}` in pending;
   const config = useApp(s => s.config)!;
   const now = useNow(30000);
   const [q, setQ] = useState('');
@@ -99,10 +101,10 @@ export function Tasks() {
                           </div>
                         )}
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                          {tk.status === 'pending' && <Button size="xs" variant="soft" onClick={() => setTaskStatus(tk.id, 'acknowledged')}><Hand />{t('tasks.take')}</Button>}
-                          {open && <Button size="xs" variant="primary" onClick={() => setTaskStatus(tk.id, 'resolved')}><Check />{t('tasks.done')}</Button>}
-                          {open && <Button size="xs" variant="ghost" onClick={() => setTaskStatus(tk.id, 'declined')}>{t('tasks.decline')}</Button>}
-                          {!open && <Button size="xs" variant="ghost" onClick={() => setTaskStatus(tk.id, 'pending')}><RotateCcw />{t('tasks.reopen')}</Button>}
+                          {tk.status === 'pending' && <Button disabled={busy(tk.id)} size="xs" variant="soft" onClick={() => setTaskStatus(tk.id, 'acknowledged')}><Hand />{t('tasks.take')}</Button>}
+                          {open && <Button disabled={busy(tk.id)} size="xs" variant="primary" onClick={() => setTaskStatus(tk.id, 'resolved')}><Check />{t('tasks.done')}</Button>}
+                          {open && <Button disabled={busy(tk.id)} size="xs" variant="ghost" onClick={() => setTaskStatus(tk.id, 'declined')}>{t('tasks.decline')}</Button>}
+                          {!open && <Button disabled={busy(tk.id)} size="xs" variant="ghost" onClick={() => setTaskStatus(tk.id, 'pending')}><RotateCcw />{t('tasks.reopen')}</Button>}
                           <span className="flex-1" />
                           <Tip content={hasCall ? t('tasks.conversation') : t('tasks.notLoaded')}>
                             <span>

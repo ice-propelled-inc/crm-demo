@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { CalendarDays, ClipboardList } from 'lucide-react';
 import { useApp } from '@/store/app';
-import { setAppointmentStatus } from '@/store/actions';
+import { setAppointmentStatus, usePending } from '@/store/actions';
 import { useI18n } from '@/i18n';
 import { useLabels, useSchedCtx } from '@/hooks';
 import { fieldValue, lower, resourceField, statusLabel } from '@/lib/labels';
@@ -24,6 +24,7 @@ export function Appointments() {
   const ctx = useSchedCtx();
   const config = useApp(s => s.config)!;
   const appointments = useApp(s => s.appointments);
+  const pending = usePending();
   const [q, setQ] = useState('');
   const [show, setShow] = useState('upcoming');
 
@@ -124,7 +125,7 @@ export function Appointments() {
                   </div>
                   <div className={cn('flex items-center gap-2', rowAction)}>
                     <span className={cn('size-2 shrink-0 rounded-full', DOT[STATUS_TONE[a.status] || 'gray'] || DOT.gray)} />
-                    <Select value={a.status} onChange={e => setAppointmentStatus(a.id, e.target.value)} className="h-8 w-auto min-w-32 text-[12.5px] font-medium" aria-label={t('book.col.status')}>
+                    <Select value={String(pending[`appt:${a.id}`] ?? a.status)} disabled={`appt:${a.id}` in pending} onChange={e => setAppointmentStatus(a.id, e.target.value)} className="h-8 w-auto min-w-32 text-[12.5px] font-medium" aria-label={t('book.col.status')}>
                       {config.appointment_statuses.map(s => <option key={s.id} value={s.id}>{statusLabel(config, s.id, lang)}</option>)}
                     </Select>
                   </div>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Crown, KeyRound, Lock, Plus, ShieldCheck, Trash2, UserPlus, Users as UsersIcon } from 'lucide-react';
 import { useApp } from '@/store/app';
-import { changeUser, loadUsers, setAuthToggle, setUserMfa, type AuthToggle, type BizUser } from '@/store/actions';
+import { changeUser, loadUsers, setAuthToggle, setUserMfa, usePending, type AuthToggle, type BizUser } from '@/store/actions';
 import { useAuth } from '@/live/auth';
 import { useI18n } from '@/i18n';
 import { usePlatformAdmin, useRole } from '@/hooks';
@@ -35,6 +35,7 @@ export function Users() {
   const me = useAuth(s => s.me);
   const role = useRole();
   const platform = usePlatformAdmin();
+  const pending = usePending();
   const [users, setUsers] = useState<BizUser[] | null>(null);
   const [error, setError] = useState('');
   const [email, setEmail] = useState('');
@@ -76,8 +77,13 @@ export function Users() {
                 <span className="min-w-0 flex-1 truncate text-[13.5px] text-fg">{u.email}{u.email === me?.email && <span className="ml-1.5 text-xs text-muted">· {t('users.you')}</span>}</span>
                 <Activity at={u.last_seen_at} />
                 <span className="flex items-center gap-1.5 text-xs text-muted" title={me?.mfa_enabled ? '' : t('users.mfaGlobalOff')}>
-                  <Switch checked={Boolean(u.mfa_required)} label={t('users.mfaUser', { email: u.email })}
-                    onCheckedChange={async v => { if (await setUserMfa(business.id, u.email, v)) load(); }} />
+                  <Switch checked={Boolean(pending[`mfa:${business.id}:${u.email}`] ?? u.mfa_required)} disabled={`mfa:${business.id}:${u.email}` in pending}
+                    label={t('users.mfaUser', { email: u.email })}
+                    onCheckedChange={async v => {
+                      if (v === Boolean(u.mfa_required)) return;
+                      // Show the new value at once, then read the list again.
+                      if (await setUserMfa(business.id, u.email, v)) { setUsers(us => us && us.map(x => (x.email === u.email ? { ...x, mfa_required: v } : x))); load(); }
+                    }} />
                   2FA
                 </span>
                 <Badge tone={u.role === 'owner' ? 'amber' : 'teal'} className="font-semibold">{u.role === 'owner' ? <Crown /> : <ShieldCheck />}{t(`role.${u.role}`)}</Badge>
@@ -116,16 +122,18 @@ export function Users() {
           <CardHeader icon={<ShieldCheck />} title={t('users.platform')} sub={t('users.platformHelp')} />
           <div className="grid gap-4 border-t border-line p-4">
             {TOGGLES.map(key => {
-              const on = key === 'public_read' ? Boolean(me?.public_read) : Boolean(me?.[key]);
-              const disabled = key !== 'oauth_required' && !me?.oauth_required;
+              const saved = key === 'public_read' ? Boolean(me?.public_read) : Boolean(me?.[key]);
+              const on = Boolean(pending[`toggle:${key}`] ?? saved);
+              const needsOauth = key !== 'oauth_required' && !me?.oauth_required;
+              const disabled = needsOauth || `toggle:${key}` in pending;
               return (
                 <div key={key} className="flex items-start gap-3">
                   <Switch checked={on} disabled={disabled} label={t(`users.toggle.${key}`)}
-                    onCheckedChange={v => { if (RISKY[key] === v) setConfirm(key); else setAuthToggle(key, v); }} />
+                    onCheckedChange={v => { if (v === saved) return; if (RISKY[key] === v) setConfirm(key); else setAuthToggle(key, v); }} />
                   <div>
                     <div className="text-[13.5px] font-medium text-fg">{t(`users.toggle.${key}`)}</div>
                     <p className="text-[12.5px] leading-relaxed text-muted">
-                      {disabled ? t('users.toggle.needsOauth') : t(`users.toggle.${key}.${on ? 'onText' : 'offText'}`)}
+                      {needsOauth ? t('users.toggle.needsOauth') : t(`users.toggle.${key}.${on ? 'onText' : 'offText'}`)}
                     </p>
                   </div>
                 </div>

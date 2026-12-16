@@ -27,7 +27,7 @@ window.DEMO_CONFIG = {
   defaultMode: "live",       // "live" or "demo" (scripted scenarios, no backend)
 
   /* ---- Interface options ---- */
-  enableReplay: true,        // show the Demo mode (scripted scenarios) next to Live
+  enableReplay: false,       // false: no Demo mode (the ?mode=demo link opens Live); true: Demo with scripted scenarios
   syncPhoneLine: true,       // Live: point the AI phone line at the business opened on the desk (as the original page)
   defaultBusiness: "dental",
   defaultLanguage: "",       // "" = browser language, or "en" / "ru"

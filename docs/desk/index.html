@@ -1,24 +1,13 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0a0f17" />
-    <title>Virtual Manager · Call Desk</title>
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <!-- Runtime configuration (Supabase, Vapi, softphone). Edit public/config.js without rebuilding. -->
-    <script src="./config.js"></script>
-    <script>
-      // Apply the saved theme before the first paint (no white flash in dark mode).
-      try {
-        var t = localStorage.getItem('vm.theme');
-        if (t !== 'light') document.documentElement.classList.add('dark');
-      } catch (e) { /* storage unavailable */ }
-    </script>
-    <script type="module" crossorigin src="./assets/index-Pri42qG8.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CHsVk_8W.css">
-  </head>
-  <body>
-    <div id="root"></div>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moved</title>
+  <script>
+    // The desk moved to the site root (https://ice-propelled-inc.github.io/crm-demo/). Old /desk/ links still open it.
+    location.replace('../' + location.search + location.hash);
+  </script>
+</head>
+<body><a href="../">The desk moved. Open it here.</a></body>
 </html>

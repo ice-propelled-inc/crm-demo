@@ -317,7 +317,7 @@ Preparation:
 | Notifications | Twilio SMS, email provider | Sends patient notifications when they are on |
 | Backend | Supabase Edge Functions | Call routing, Vapi events, tool calls, chat, the UC2 observer LLM, notifications, temporary Deepgram keys. It also makes the agent prompt and sends it to Vapi. |
 | Storage and push | Supabase Postgres + Realtime | Keeps clinic data, settings, calls, chats, transcripts, call state, bookings and tasks. Sends the changes to the page. |
-| Administrator web page | GitHub Pages: `docs/desk/` (new desk, built from `desk/`) and the old pages in `docs/`, `docs/crm-demo-local/` + `supabase-js` | Shows the schedule, appointments, live page, recordings, transcripts and tasks. Changes the settings and the clinic data. |
+| Administrator web page | GitHub Pages: the new desk in the root of `docs/` (built from `desk/`) and the old pages in `docs/crm-demo-local/` + `supabase-js` | Shows the schedule, appointments, live page, recordings, transcripts and tasks. Changes the settings and the clinic data. |
 | Seed data | `schedule.json`, `agent-config.json` in the repo | They put the first clinic data into the database. After that, the database is the single source. |
 
 Only the Supabase Edge Functions keep the secrets (Vapi, Twilio, Deepgram, LLM, email keys). The administrator signs in
@@ -418,17 +418,22 @@ Twilio webhook URLs to the new domain.
 The new operator desk replaces the old pages after the team accepts it. The desk is one page: a menu on the left, the
 screen in the center and the client phone (call, chat, demo scenarios) on the right. The interface is in Russian and English.
 
-- Source: `desk/` (Vite, React, TypeScript, Tailwind). The build is in git in `docs/desk/`, because GitHub Pages can
-  only serve static files.
+- Source: `desk/` (Vite, React, TypeScript, Tailwind). The build is in git in the root of `docs/`, because GitHub Pages
+  can only serve static files. Address: https://ice-propelled-inc.github.io/crm-demo/. The old `/desk/` links open
+  the root (redirect pages in `docs/desk/`). `npm run publish` replaces only the entries of the build (`assets`, `data`,
+  `img`, `index.html`, `caller.html`, `chat.html`, `config.js`, `favicon.svg`). The other files in `docs/` stay.
 - Build and publish: In `desk/`, run `npm ci` one time. Then run `npm run publish`. Node.js 20.19+ or 22.12+ is necessary.
 - Seed data: At build time, the build copies `agent-config.json` and `schedule.json` from `docs/` (dental) and from
   `docs/crm-demo-local/businesses/<id>/`. These files stay the single source, because the backend also reads them.
   The desk has its own `index.json` (Russian labels, icons) and `replay.json` (demo scenarios).
-- Settings: `docs/desk/config.js` (the same keys as the old `config.js`). You can change it without a new build.
+- Settings: `docs/config.js` (the same keys as the old `config.js`). You can change it without a new build. The source
+  is `desk/public/config.js`: change both, or the next `npm run publish` overwrites `docs/config.js`.
 - Modes: Live (real data, calls and chats) and Demo (scripted scenarios in the browser, no backend). The desk has no
-  switch for the mode. To open Demo, use the link parameter `?mode=demo`. In Demo, the top bar shows a "Demo" badge.
+  switch for the mode. Demo is off: `enableReplay: false` in `docs/config.js`, so the link parameter
+  `?mode=demo` opens Live. To turn Demo on again, set `enableReplay: true`. Then `?mode=demo` opens Demo, and the top
+  bar shows a "Demo" badge. Western Pure Breeds has no `replay.json`, so its Demo scenarios do not work.
 - When the desk opens in Live, it connects the Vapi phone line to its business. It also registers the administrator
-  softphone, as the old page does. Keep only one desk open in Live. Open a second desk with `?mode=demo`.
+  softphone, as the old page does. Keep only one desk open in Live.
 
 ### 10.7 Changes to all data on the desk (no deploy)
 
@@ -495,7 +500,7 @@ has its own roles (`business_users`):
 - The customer call page and the customer chat page do not use sign-in. They read only their own conversation
   (Broadcast topic `call:<id>` and the `visitor_call` function).
 - `ADMIN_PIN` is also a service key in OAuth mode (pg_cron reminders, the old pages, the customer phone page for fake calls).
-  The new desk sends the PIN only in PIN mode. The old pages (`docs/`, `crm-demo-local`, `crm-demo-tx`) read the tables
+  The new desk sends the PIN only in PIN mode. The old pages (`crm-demo-local`) read the tables
   with the anon key. Thus they operate only when the data is open (PIN mode, or `public_read` on).
 - The server does not let you make sign-in mandatory if no platform administrator is known (`SUPERADMIN_EMAILS` empty
   and `platform_admins` empty).
@@ -504,7 +509,7 @@ has its own roles (`business_users`):
 
 Setup of OAuth mode:
 1. In Supabase → Authentication → Providers, set Google, Azure (Microsoft) and Facebook to on. Give their client IDs and
-   secrets. In Authentication → URL Configuration, add the desk address (`https://ice-propelled-inc.github.io/crm-demo/desk/**`)
+   secrets. In Authentication → URL Configuration, add the desk address (`https://ice-propelled-inc.github.io/crm-demo/**`)
    to the redirect URLs.
 2. Run `npx supabase secrets set SUPERADMIN_EMAILS=<your email>`.
 3. In PIN mode, open each business → Users and set its owner.
@@ -512,7 +517,7 @@ Setup of OAuth mode:
 5. Optional: set the 2FA flag for the users, then set 2FA to on. Supabase Auth must have TOTP MFA on
    (Authentication → Multi-Factor, on by default).
 6. When all users can sign in, you can set "Outsiders can read the data" to off.
-7. To show fewer sign-in buttons, change `authProviders` in `docs/desk/config.js`.
+7. To show fewer sign-in buttons, change `authProviders` in `docs/config.js`.
 
 ### 10.10 Transcript export
 
@@ -680,3 +685,13 @@ The tab shows only when `config.catalog` exists. The `data` action checks the na
 - Web chat: when an AI message names an item that has a photo and is not sold, the chat shows a photo card under
   the message (maximum 3). Calls use only text.
 
+### 10.22 Saving states and modes
+
+- Operation mode, availability and notifications (`saveSettings`): the desk shows the new value at once. A click
+  on the current value sends nothing. Each setting has one request at a time: quick clicks send only the last
+  value, after the running request, so the backend ends with the last click. While a save waits or runs, realtime
+  echoes do not change that setting on the screen. An echo with an `updated_at` older than the row the desk has is
+  ignored. After an error, the desk shows the value that the backend has.
+- Task buttons, booking status, the 2FA switch of a user, the platform switches, end chat, takeover and the phone
+  line chip: a click on the current state sends nothing, and a second click while the request runs sends nothing.
+  The control shows the new value and is disabled until the answer comes.

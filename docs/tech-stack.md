@@ -1,7 +1,7 @@
 # Стек демо-стенда (crm-demo)
 
 ## Frontend
-- **Пульт оператора** (`desk/`, публикуется в `docs/desk/`) → TypeScript 7 → React 19, Vite 8, Tailwind CSS 4 и библиотеки:
+- **Пульт оператора** (`desk/`, публикуется в корень `docs/`) → TypeScript 7 → React 19, Vite 8, Tailwind CSS 4 и библиотеки:
   - zustand 5 — состояние;
   - Radix UI (`radix-ui`) — меню, окна, подсказки;
   - lucide-react — иконки;
@@ -15,7 +15,7 @@
   - @twilio/voice-sdk 2.11.2;
   - @telnyx/webrtc 2.27.10;
   - @vapi-ai/web 2.7.1.
-- **Старые страницы** (`docs/`, `crm-demo-local/`, `crm-demo-tx/`) → обычный JavaScript без фреймворка + с CDN: supabase-js 2.45.4 и те же Twilio, Telnyx и Vapi SDK.
+- **Старые страницы** (`crm-demo-local/`) → обычный JavaScript без фреймворка + с CDN: supabase-js 2.45.4 и те же Twilio, Telnyx и Vapi SDK.
 
 ## Backend
 - **Edge Functions** (`supabase/functions/`: admin, chat, vapi-webhook, twilio-voice, telnyx-voice, fake-call, observe, twilio-token, telnyx-token, deepgram-token) → TypeScript → Deno (Supabase Edge Runtime) + @supabase/supabase-js 2.45.4. Внешние API вызываются через обычный `fetch`, без их SDK.
