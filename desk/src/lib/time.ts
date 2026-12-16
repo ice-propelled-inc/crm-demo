@@ -14,10 +14,10 @@ export const addDays = (d: Date, n: number) => { const x = startOfDay(d); x.setD
 // must be the wall clock of the business, not of the computer that shows the desk (it can be in another time zone).
 let bizTz = '';
 export const setBusinessTz = (tz?: string | null) => { bizTz = tz || ''; };
-/** Now as a Date whose local fields (year ... minutes) show the wall clock of the business. */
-export function bizNow(): Date {
-  const n = new Date();
-  if (!bizTz) return n;
+/** A moment (Date or ISO timestamp) as a Date whose local fields (year ... minutes) show the wall clock of the business. */
+export function bizDate(t: Date | string | number): Date {
+  const n = new Date(t);
+  if (!bizTz || isNaN(n.getTime())) return n;
   try {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
       timeZone: bizTz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -27,6 +27,8 @@ export function bizNow(): Date {
     return n;   // unknown time zone name: the computer clock
   }
 }
+/** Now on the wall clock of the business. */
+export const bizNow = () => bizDate(new Date());
 export const nowMin = () => { const n = bizNow(); return n.getHours() * 60 + n.getMinutes(); };
 export const localIso = (d: Date, min: number) => `${dateKey(d)}T${fmtMin(min)}`;
 export const fmtDuration = (ms: number) => {

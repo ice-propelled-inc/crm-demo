@@ -701,6 +701,7 @@ The tab shows only when `config.catalog` exists. The `data` action checks the na
 - "Today" and "now" on the desk (Schedule, free slots, the now line, Overview, the bookings list) use the business
   time zone (`clinic.timezone`, `lib/time.ts` `bizNow()`), not the computer clock. Booking times are business-local.
   Before this, a computer in Georgia (UTC+4) saw the whole Vancouver workday of today as past: no free-slot box.
+- The 7-day chart on Overview also uses business days: `bizDate(started_at)` puts each call on the business date.
 - The cursor glow (`.vm-spot`), the 3D tilt (`.vm-tilt`) and the button ripple can be turned off in Ctrl+K →
   Settings. The choice is in localStorage (`vm.fx.spot`, `vm.fx.tilt`, `vm.fx.ripple`); an effect that is off puts
   the class `vm-fx-no-<name>` on `<html>`. Hover colours stay.

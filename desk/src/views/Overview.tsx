@@ -11,7 +11,7 @@ import { useLabels, useSchedCtx } from '@/hooks';
 import { navigate } from '@/lib/router';
 import { actorOf, isChat, statusLabel } from '@/lib/labels';
 import { doctorById, serviceById } from '@/lib/schedule';
-import { addDays, bizNow, dateKey, fmtDuration, localIso, nowMin, parseDate, startOfDay } from '@/lib/time';
+import { addDays, bizDate, bizNow, dateKey, fmtDuration, localIso, nowMin, parseDate, startOfDay } from '@/lib/time';
 import { cn } from '@/lib/cn';
 import { Avatar, Badge, Card, CardHeader, Empty, PageHead, type Tone } from '@/components/ui';
 import { funnel } from '@/lib/funnel';
@@ -116,7 +116,7 @@ function ActivityChart({ days }: { days: { d: Date; ai: number; staff: number }[
                       {x.ai > 0 && <span className={cn(!x.staff && 'rounded-t-[4px]')} style={{ height: Math.max(2, hAi), background: AI }} />}
                     </div>
                   </div>
-                  <span className={cn('mt-1.5 text-[10.5px] whitespace-nowrap tnum', dateKey(x.d) === dateKey(new Date()) ? 'font-semibold text-fg' : 'text-muted')}>
+                  <span className={cn('mt-1.5 text-[10.5px] whitespace-nowrap tnum', dateKey(x.d) === dateKey(bizNow()) ? 'font-semibold text-fg' : 'text-muted')}>
                     {fmt.weekdayShort(x.d)} {x.d.getDate()}
                   </span>
                   {hover === i && (
@@ -167,9 +167,9 @@ export function Overview() {
     const bookedByAi = booked.filter(a => a.call_id && calls[a.call_id] && actor(calls[a.call_id]) === 'ai').length;
     const open = Object.values(tasks).filter(tk => tk.status === 'pending' || tk.status === 'acknowledged');
     const days = Array.from({ length: 7 }, (_, i) => {
-      const d = addDays(new Date(), i - 6);
+      const d = addDays(bizNow(), i - 6);
       const k = dateKey(d);
-      const dayCalls = list.filter(c => c.started_at && dateKey(new Date(c.started_at)) === k);
+      const dayCalls = list.filter(c => c.started_at && dateKey(bizDate(c.started_at)) === k);
       return { d, ai: dayCalls.filter(c => actor(c) === 'ai').length, staff: dayCalls.filter(c => actor(c) === 'staff').length };
     });
     const outcomes = new Map<string, number>();
