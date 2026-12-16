@@ -636,3 +636,47 @@ A business in `desk/public/data/businesses/index.json` can have two optional pic
 edge of the business card in the sidebar) and `app_icon` (the icon in the phone simulator and in the business list).
 Without them, the desk shows the usual business icon. Western Pure Breeds uses pictures from the design concept
 (`desk/public/img/westernpurebreeds/`). Replace them with real photos of the kennel before production.
+
+### 10.17 Mode menu, Overview funnel and Visits today
+
+- Top bar: the mode chip opens a menu with the three operation modes. The owner changes the mode there (the same
+  `settings` action as AI assistant → Mode). For other roles the items are disabled.
+- Overview: the **Funnel** card shows how many conversations reached each script stage (`funnel_stages`, without
+  `handoff`). A stage counts when the AI reported it or its fields are collected (the same rule as the Live page).
+  The first stage counts for every conversation. The **{Bookings} today** card lists the bookings of today that are
+  not draft or cancelled.
+
+### 10.18 Users: Activity column
+
+The desk sends the admin action `seen` when a signed-in user opens it, and then every 5 minutes while the tab is
+visible. The backend writes `user_accounts.last_seen_at` (migration `20261220000000_user_last_seen.sql`).
+`users-list` returns `last_seen_at`. In PIN mode nobody signs in, so the column shows "Not seen yet".
+
+### 10.19 Voice card (read-only)
+
+AI assistant → Mode shows the voice settings of the business's Vapi assistant: admin action `voice { business }`
+(administrator or owner). The backend reads the assistant from the Vapi API and returns only the model, voice,
+speech-to-text and timeout values (no prompt, no server URL). The values change only with
+`scripts/deploy_vapi_assistant.py`.
+
+### 10.20 Quick questions in the web chat
+
+An FAQ item can have `"quick": true` (Business data → Knowledge base → **Quick question in the web chat**). The web
+chat shows up to 4 marked questions as buttons until the visitor writes the first message; a click sends the
+question. Without marked items, the chat shows the first 4 FAQ questions of 48 characters or less.
+Western Pure Breeds marks: puppies available, price, visit, adoption process.
+
+### 10.21 Catalog (Puppies)
+
+`config.catalog` is an optional list: `{ id, name, status, breed?, sex?, colour?, birth_date?, price?, photo?, note? }`,
+status `available`, `reserved`, `coming` or `sold`. `labels.catalog` is the tab name ("Puppies" for the breeder).
+The tab shows only when `config.catalog` exists. The `data` action checks the names, the statuses and the ids.
+
+- Prompt: `agentPrompt` (and `deploy_vapi_assistant.py`) adds a section with the items that are not sold, and the
+  rule: offer only available items, do not hold an item.
+- Photos: the admin action `photo-upload { business, type }` (owner) gives a signed upload URL in the public bucket
+  `photos` (JPEG, PNG, WebP, maximum 5 MB) and the public URL. Migration `20261221000000_catalog_photos.sql`.
+  Demo: no upload.
+- Web chat: when an AI message names an item that has a photo and is not sold, the chat shows a photo card under
+  the message (maximum 3). Calls use only text.
+

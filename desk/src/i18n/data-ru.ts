@@ -2,7 +2,7 @@
  * Used only for interface chrome (column titles, intake labels, statuses). Unknown values stay as they are. */
 export const dataRu: Record<string, string> = {
   // labels.*
-  Clinic: 'Клиника', Business: 'Бизнес', Restaurant: 'Ресторан',
+  Clinic: 'Клиника', Business: 'Бизнес', Restaurant: 'Ресторан', Puppies: 'Щенки', Catalog: 'Каталог',
   Doctor: 'Врач', Doctors: 'Врачи', Mechanic: 'Механик', Mechanics: 'Механики',
   Technician: 'Мастер', Technicians: 'Мастера',
   'Courier / table': 'Курьер / стол', 'Couriers, pickup counter and tables': 'Курьеры, выдача и столы',

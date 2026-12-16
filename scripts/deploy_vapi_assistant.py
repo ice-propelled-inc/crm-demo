@@ -135,6 +135,17 @@ def build_prompt(config: dict, schedule: dict) -> str:
     if menu:
         lines += ["", f"## Menu (prices in {info['currency']})",
                   *[f"- {m['name']}, {m['price']}" + (f" - {m['description']}" if m.get("description") else "") for m in menu]]
+    # Catalog (the breeder's puppies): the same text as supabase/functions/_shared/prompt.ts.
+    catalog = [x for x in config.get("catalog") or [] if x.get("name") and x.get("status") != "sold"]
+    if catalog:
+        lines += ["", f"## {labels.get('catalog', 'Catalog')} (the current list from the owner: name, details, status)",
+                  "Offer only items with the status available. A reserved item is taken: say so if asked. A coming item is not "
+                  "ready yet. Do not promise or hold a specific item: the owner confirms it at the visit or the video call.",
+                  *[f"- {x['name']}: " + ", ".join(str(v) for v in [
+                      x.get("breed"), x.get("sex"), x.get("colour"),
+                      f"born {x['birth_date']}" if x.get("birth_date") else "",
+                      f"{x['price']} {info['currency']}" if x.get("price") else "", x.get("note")] if v)
+                    + f" - {x['status']}" for x in catalog]]
     lines += ["", "## Knowledge base", *[f"Q: {f['q']}\nA: {f['a']}" for f in config["knowledge_base"]["faq"]]]
     return "\n".join(lines)
 

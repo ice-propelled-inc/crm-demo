@@ -14,6 +14,7 @@ import { doctorById, serviceById } from '@/lib/schedule';
 import { addDays, dateKey, fmtDuration, localIso, nowMin, parseDate, startOfDay } from '@/lib/time';
 import { cn } from '@/lib/cn';
 import { Avatar, Badge, Card, CardHeader, Empty, PageHead, type Tone } from '@/components/ui';
+import { funnel } from '@/lib/funnel';
 import type { Call } from '@/types';
 
 /* Chart series colors (validated: categorical, both themes): AI-led violet, staff-led sky. */
@@ -142,7 +143,7 @@ function ActivityChart({ days }: { days: { d: Date; ai: number; staff: number }[
 }
 
 export function Overview() {
-  const { t, tk, lang, fmt } = useI18n();
+  const { t, tk, td, lang, fmt } = useI18n();
   const L = useLabels();
   const ctx = useSchedCtx();
   const config = useApp(s => s.config)!;
@@ -175,13 +176,26 @@ export function Overview() {
     for (const c of list) outcomes.set(c.outcome || '', (outcomes.get(c.outcome || '') || 0) + 1);
     const nowIso = localIso(startOfDay(new Date()), nowMin());
     const upcoming = appts.filter(a => a.start && a.start >= nowIso && a.status !== 'cancelled').sort((a, b) => String(a.start).localeCompare(String(b.start))).slice(0, 5);
+    // Funnel: how many conversations reached each script stage (done or current; handoff left out).
+    const stages = config.funnel_stages.filter(x => x.id !== 'handoff');
+    const reached = stages.map(() => 0);
+    for (const c of list) {
+      const st = states[c.id] || { call_id: c.id, fields: {}, visitedStages: [], visitedSteps: [], suggestions: {} };
+      const isBooked = booked.some(a => a.call_id === c.id);
+      // Every conversation starts with the first stage (the greeting), also when the AI saved no stage.
+      funnel(config, st, isBooked).forEach((x, i) => { if (i === 0 || x.state !== 'todo') reached[i]++; });
+    }
+    const todayKey = dateKey(new Date());
+    const today = appts.filter(a => a.start && a.start.slice(0, 10) === todayKey && a.status !== 'cancelled' && a.status !== 'draft')
+      .sort((a, b) => String(a.start).localeCompare(String(b.start)));
     return {
+      funnel: stages.map((x, i) => ({ ...x, n: reached[i] })), today,
       list, chats, ai, avg, booked: booked.length, bookedByAi, open: open.length,
       urgent: open.filter(tk => tk.type === 'urgent_callback').length,
       active: list.filter(c => c.status !== 'ended').length, days,
       outcomes: [...outcomes.entries()].sort((a, b) => b[1] - a[1]), upcoming,
     };
-  }, [calls, messages, appointments, tasks]);
+  }, [calls, messages, states, appointments, tasks, config]);
 
   const openPhone = (tab: 'call' | 'chat' | 'demo') => {
     setPhoneTab(tab);
@@ -246,6 +260,44 @@ export function Overview() {
               </div>
             )) : <div className="py-6 text-center text-[13px] text-muted">{t('ov.noData')}</div>}
           </div>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <Card>
+          <CardHeader title={t('ov.funnel')} />
+          <div className="grid gap-2.5 px-4 pb-4">
+            {total ? s.funnel.map(x => (
+              <div key={x.id} className="grid grid-cols-[minmax(84px,30%)_minmax(0,1fr)_2.5rem] items-center gap-3">
+                <span className="truncate text-[13px] text-fg-2">{td(x.label)}</span>
+                <div className="h-3 rounded-full bg-surface-3">
+                  <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${(x.n / total) * 100}%` }} />
+                </div>
+                <span className="text-right text-[13px] font-semibold text-fg tnum">{x.n}</span>
+              </div>
+            )) : <div className="py-6 text-center text-[13px] text-muted">{t('ov.noData')}</div>}
+          </div>
+        </Card>
+        <Card>
+          <CardHeader title={t('ov.today', { bookings: L('bookings') })} right={s.today.length ? <Badge tone="teal">{s.today.length}</Badge> : undefined} />
+          <ul className="px-2 pb-2">
+            {s.today.map(a => {
+              const svc = ctx && a.service_id ? serviceById(ctx, a.service_id) : undefined;
+              const doc = ctx && a.doctor_id ? doctorById(ctx, a.doctor_id) : undefined;
+              const min = Number(a.start!.slice(11, 13)) * 60 + Number(a.start!.slice(14, 16));
+              return (
+                <li key={a.id} className={cn('flex items-center gap-3 rounded-xl px-2 py-2', min < nowMin() && 'opacity-60')}>
+                  <span className="w-12 shrink-0 text-[13px] font-semibold text-fg tnum">{fmt.time(min)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13.5px] font-medium text-fg">{a.name || L('customer')}</span>
+                    <span className="block truncate text-xs text-muted">{svc?.name || a.service_id}{doc ? ` · ${doc.name}` : ''}</span>
+                  </span>
+                  <Badge tone={STATUS_TONE[a.status] || 'gray'}>{statusLabel(config, a.status, lang)}</Badge>
+                </li>
+              );
+            })}
+            {!s.today.length && <li className="px-2 py-6 text-center text-[13px] text-muted">{t('ov.noToday')}</li>}
+          </ul>
         </Card>
       </div>
 

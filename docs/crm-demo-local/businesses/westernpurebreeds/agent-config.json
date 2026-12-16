@@ -10,7 +10,8 @@
     "admin": "Breeder",
     "logo": "WP",
     "resource_field": "host",
-    "closed": "No puppy visits or video calls on this day."
+    "closed": "No puppy visits or video calls on this day.",
+    "catalog": "Puppies"
   },
   "business": {
     "name": "Western Pure Breeds",
@@ -133,7 +134,8 @@
       },
       {
         "q": "Do you have puppies available?",
-        "a": "Puppies are sold first come, first served, and the list changes every day. I cannot confirm a specific puppy, but I can take what you are looking for, boy or girl and the colour, and book a video call or a visit with the breeder. The breeder confirms which puppies are available."
+        "a": "Puppies are sold first come, first served, and the list changes every day. I cannot confirm a specific puppy, but I can take what you are looking for, boy or girl and the colour, and book a video call or a visit with the breeder. The breeder confirms which puppies are available.",
+        "quick": true
       },
       {
         "q": "Which colours do you have?",
@@ -141,7 +143,8 @@
       },
       {
         "q": "How much is a puppy?",
-        "a": "Prices depend on the colour and the age of the puppy. Usually they are from about 3,000 to 5,000 Canadian dollars. Blue, lilac and merle puppies cost more, and older puppies sometimes cost less. The breeder gives the exact price of each puppy. The price is for a pet puppy."
+        "a": "Prices depend on the colour and the age of the puppy. Usually they are from about 3,000 to 5,000 Canadian dollars. Blue, lilac and merle puppies cost more, and older puppies sometimes cost less. The breeder gives the exact price of each puppy. The price is for a pet puppy.",
+        "quick": true
       },
       {
         "q": "Can you give me a discount?",
@@ -197,11 +200,13 @@
       },
       {
         "q": "What is the adoption process?",
-        "a": "First we book a video call or a visit, so you can see the puppies and ask the breeder questions. If you like a puppy, you agree a day and a place to meet. You pay when you meet and take the puppy home with all the papers."
+        "a": "First we book a video call or a visit, so you can see the puppies and ask the breeder questions. If you like a puppy, you agree a day and a place to meet. You pay when you meet and take the puppy home with all the papers.",
+        "quick": true
       },
       {
         "q": "Can I come to see the puppies?",
-        "a": "Yes, you can visit in Maple Ridge. I can book a visit for you. If you live far away, we can book a video call first."
+        "a": "Yes, you can visit in Maple Ridge. I can book a visit for you. If you live far away, we can book a video call first.",
+        "quick": true
       },
       {
         "q": "Which apps can you use for a video call?",
@@ -246,6 +251,7 @@
     ],
     "files": []
   },
+  "catalog": [],
   "services": [
     {
       "id": "video_call",

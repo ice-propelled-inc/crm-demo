@@ -91,6 +91,12 @@ How the modes work:
 
 By default, a call rings the administrator for 5 seconds, and a chat waits 30 seconds for the administrator.
 
+You can also change the mode in the top bar: click the mode chip (for example **Overflow**) and select a mode.
+Only the owner can change the mode. Other users see the menu, but its items are disabled.
+
+The **Voice** card on the same page shows the voice settings in Vapi: model, voice, speech to text and the timeouts.
+You cannot change them on the desk. To change them, run `scripts/deploy_vapi_assistant.py` for the business.
+
 When the AI sends a conversation to a person (handoff), only an **Available** administrator gets it live.
 If the administrator is **Busy** or **Offline**, the system creates a callback task.
 
@@ -101,6 +107,23 @@ If the administrator is **Busy** or **Offline**, the system creates a callback t
 3. Click **Save data**. The system updates the AI assistant.
 
 To discard the changes, click **Discard**. To go back to the first data, click **Reset to seed files**.
+
+Quick questions in the web chat: open a question on the **Knowledge base** tab and turn on **Quick question in the
+web chat**. The chat shows up to 4 marked questions as buttons until the customer writes the first message. If no
+question is marked, the chat shows the first 4 short questions.
+
+### Puppies catalog
+
+The breeder has the **Puppies** tab in **Kennel data**.
+
+1. Click **Add**. Type the name, and if necessary the breed, sex, colour, date of birth and price.
+2. Select the status: **Available**, **Reserved**, **Coming soon** or **Sold**.
+3. Click **Upload photo** to add a photo (JPEG, PNG or WebP, maximum 5 MB, Live only).
+4. Click **Done**, then **Save data**. The system updates the AI assistant.
+
+The AI assistant knows all items that are not sold. It offers only **Available** items and does not hold an item for
+a customer. In the web chat, when the AI names an item that has a photo, the chat shows the photo. In calls, the AI
+uses only text.
 
 ### Open questions for the FAQ
 
@@ -162,5 +185,8 @@ The skill `.claude/skills/quality-scoring` must be on the computer. It is not in
 2. To add an administrator, type the email and click **Add**.
 3. To remove a user, click the remove button on the row.
 4. Turn on 2FA for a user if necessary. This works only when 2FA is on for the platform.
+
+The **Activity** column shows when the user last used the desk: **Active now** (in the last 5 minutes), the time
+of the last activity, or **Not seen yet**. The desk records the time only for users who sign in (OAuth).
 
 Details: [demo-process.md](demo-process.md).

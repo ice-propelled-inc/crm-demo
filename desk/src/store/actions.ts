@@ -5,7 +5,7 @@ import { Store, useApp, onNewCall, setHandoffNotifier } from '@/store/app';
 import { storage, useUi } from '@/store/ui';
 import { Live } from '@/live/engine';
 import { callFn, restSelect } from '@/live/api';
-import { initAuth, refreshMe } from '@/live/auth';
+import { authClient, initAuth, refreshMe } from '@/live/auth';
 import { Replay } from '@/demo/replay';
 import { Caller } from '@/sim/caller';
 import { WebChat } from '@/sim/chat';
@@ -342,7 +342,30 @@ export async function deleteBusiness(id: string) {
 
 /* ---------- Users (Live) ---------- */
 
-export interface BizUser { email: string; role: 'owner' | 'admin'; created_at: string; mfa_required?: boolean }
+/** Read-only Voice card: the voice settings of the business's Vapi assistant. */
+export interface VoiceSettings {
+  name?: string | null; updated_at?: string | null;
+  model: { provider?: string | null; model?: string | null; temperature?: number | null };
+  voice: { provider?: string | null; voice_id?: string | null; model?: string | null };
+  transcriber: { provider?: string | null; model?: string | null; language?: string | null };
+  silence_timeout_sec?: number | null; max_duration_sec?: number | null; wait_sec?: number | null;
+  stop_words?: number | null; recording?: boolean | null;
+}
+export const loadVoice = (business: string) =>
+  callFn<{ voice: VoiceSettings }>('admin', { action: 'voice', business }).then(r => r.voice);
+
+/** Upload a catalog photo to the "photos" bucket (owner, Live); gives its public URL. */
+export async function uploadPhoto(file: File): Promise<string> {
+  if (file.size > 5 * 1024 * 1024) throw new Error(t('catalog.photoTooBig'));
+  const sb = authClient();
+  if (!sb) throw new Error(t('catalog.photoLive'));
+  const r = await callFn<{ path: string; token: string; url: string }>('admin', { action: 'photo-upload', business: Live.biz(), type: file.type });
+  const { error } = await sb.storage.from('photos').uploadToSignedUrl(r.path, r.token, file, { contentType: file.type });
+  if (error) throw new Error(error.message);
+  return r.url;
+}
+
+export interface BizUser { email: string; role: 'owner' | 'admin'; created_at: string; mfa_required?: boolean; last_seen_at?: string | null }
 
 export const loadUsers = (business: string) =>
   callFn<{ users: BizUser[] }>('admin', { action: 'users-list', business }).then(r => r.users);

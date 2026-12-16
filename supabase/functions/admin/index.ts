@@ -2,7 +2,10 @@
 // Actions of the desk (POST JSON). Who may call them: the signed-in user's role in the business (owner or
 // admin, business_users), a platform administrator, or a service caller with ADMIN_PIN (see _shared/auth.ts).
 //   whoami      {}                              the signed-in user, their businesses and the read switch
-//   users-list  { business }                    owner: the users of the business
+//   users-list  { business }                    owner: the users of the business (with last_seen_at)
+//   photo-upload { business, type }             owner: signed upload URL and public URL of a catalog photo (bucket photos)
+//   voice       { business }                    admin: the Vapi voice settings (read-only Voice card)
+//   seen        {}                              any signed-in user: store the time for the Activity column
 //   user-add    { business, email }             owner: add an admin
 //   user-remove { business, email }             owner: remove an admin
 //   owner-set   { business, email }             platform: the owner of the business (the old one becomes admin)
@@ -48,7 +51,7 @@
 //   reminders   { business? }                   send due reminders (call it from pg_cron every 15 minutes)
 import { CORS, db, dropConfigCache, env, json, loadConfig, normBiz, seedConfig, systemMessage } from "../_shared/common.ts";
 import { authSettings, businessOfCall, Denied, deniedResponse, dropAuthCache, requirePlatform, requireRole, whoAmI, whoIs, type Who } from "../_shared/auth.ts";
-import { agentPrompt, deleteAssistant, pushToVapi, switchPhoneLine } from "../_shared/prompt.ts";
+import { agentPrompt, deleteAssistant, pushToVapi, switchPhoneLine, voiceSettings } from "../_shared/prompt.ts";
 import { checkHarness, dropHarnessCache, HARNESS_DEFAULTS, harnessFor, mergeHarness, sharedHarness } from "../_shared/harness.ts";
 import { observe } from "../_shared/observer.ts";
 import { bookSlot } from "../_shared/tools.ts";
@@ -56,6 +59,8 @@ import { sendDueReminders } from "../_shared/notify.ts";
 import { scanLlm, scanRules } from "../_shared/faq.ts";
 
 const MODES = ["copilot", "overflow", "autonomous"];
+const CATALOG_STATUSES = ["available", "reserved", "coming", "sold"];
+const PHOTO_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const AVAILABILITY = ["available", "busy", "offline"];
 const TASK_STATUSES = ["pending", "acknowledged", "resolved", "declined"];
 
@@ -98,6 +103,14 @@ function checkData(config: any, schedule: any): string | null {
   if (!String(h.say_before_transfer || "").trim()) return "The phrase before the transfer is required";
   if (!String(h.admin_no_answer?.say || "").trim()) return "The phrase when nobody answers is required";
   if (config.harness !== undefined && (typeof config.harness !== "object" || Array.isArray(config.harness))) return "config.harness must be an object";
+  if (config.catalog !== undefined) {
+    if (!Array.isArray(config.catalog)) return "config.catalog must be a list";
+    const item = config.catalog.find((x: any) => !String(x?.name || "").trim());
+    if (item) return "Every catalog item needs a name";
+    const st = config.catalog.find((x: any) => !CATALOG_STATUSES.includes(x.status));
+    if (st) return `Catalog item ${st.name}: the status must be one of ${CATALOG_STATUSES.join(", ")}`;
+    if (dupe(ids(config.catalog))) return `Catalog item id ${dupe(ids(config.catalog))} is listed twice`;
+  }
   return null;
 }
 
@@ -205,7 +218,7 @@ async function saveHarness(harness: any, note: string) {
   return { ok: true, vapi };
 }
 
-const OWNER_ACTIONS = new Set(["faq-questions", "faq-scan", "data", "reset-data", "preview", "transcripts", "harness-get", "users-list", "user-add", "user-remove", "user-mfa"]);
+const OWNER_ACTIONS = new Set(["photo-upload", "faq-questions", "faq-scan", "data", "reset-data", "preview", "transcripts", "harness-get", "users-list", "user-add", "user-remove", "user-mfa"]);
 const CALL_ACTIONS = new Set(["chat-join", "takeover", "recording-upload", "recording-saved", "chat-end", "chat-reply"]);
 const PLATFORM_ACTIONS = new Set(["harness", "business-create", "business-update", "business-delete", "reminders", "owner-set", "platform-settings"]);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -328,7 +341,7 @@ async function authorize(who: Who | null, action: string, body: any, business: s
   if (OWNER_ACTIONS.has(action)) return requireRole(who, business, "owner");
   if (PLATFORM_ACTIONS.has(action)) return requirePlatform(who);
   if (CALL_ACTIONS.has(action)) return requireRole(who, await businessOfCall(body.call_id), "admin");
-  if (action === "phone-line" || action === "booking-create") return requireRole(who, business, "admin");
+  if (action === "phone-line" || action === "booking-create" || action === "voice") return requireRole(who, business, "admin");
   if (action === "recording-link") {
     // Who may read the calls may listen to them: everybody when the data is public, else the users of the business.
     const s = await authSettings();
@@ -350,15 +363,27 @@ Deno.serve(async (req) => {
     const business = normBiz(body.business);
     const who = await whoIs(req);
     if (body.action === "whoami") return json(await whoAmI(who));
+    if (body.action === "seen") {
+      // Any signed-in user: the time for the Activity column of the Users page.
+      if (who?.email && !who.service) {
+        await db.from("user_accounts").upsert({ email: who.email, last_seen_at: new Date().toISOString() }, { onConflict: "email" });
+      }
+      return json({ ok: true });
+    }
     await authorize(who, String(body.action || ""), body, business);
     switch (body.action) {
       case "users-list": {
         const { data, error } = await db.from("business_users").select("email,role,created_at")
           .eq("business", business).order("role", { ascending: false }).order("email");
         if (error) throw new Error(error.message);
-        const { data: acc } = await db.from("user_accounts").select("email,mfa_required").in("email", (data || []).map((u) => u.email));
-        const mfa = new Set((acc || []).filter((a) => a.mfa_required).map((a) => a.email));
-        return json({ ok: true, users: (data || []).map((u) => ({ ...u, mfa_required: mfa.has(u.email) })) });
+        const { data: acc } = await db.from("user_accounts").select("email,mfa_required,last_seen_at").in("email", (data || []).map((u) => u.email));
+        const byEmail = new Map((acc || []).map((a) => [a.email, a]));
+        return json({
+          ok: true,
+          users: (data || []).map((u) => ({
+            ...u, mfa_required: Boolean(byEmail.get(u.email)?.mfa_required), last_seen_at: byEmail.get(u.email)?.last_seen_at ?? null,
+          })),
+        });
       }
 
       case "user-add": {
@@ -528,6 +553,11 @@ Deno.serve(async (req) => {
         return json({ ok: true, ...await transcripts(business, from, to) });
       }
 
+      case "voice": {
+        const voice = await voiceSettings(business);
+        return voice ? json({ ok: true, voice }) : json({ error: "This business has no Vapi assistant" }, 404);
+      }
+
       case "harness-get":
         return json({ ok: true, defaults: HARNESS_DEFAULTS, shared: await sharedHarness() });
 
@@ -617,6 +647,16 @@ Deno.serve(async (req) => {
 
       case "takeover":
         return json(await takeOver(body.call_id));
+
+      case "photo-upload": {
+        // Signed upload URL for a catalog photo (the page uploads the file itself) and its public URL.
+        const ext = PHOTO_EXT[String(body.type || "")];
+        if (!ext) return json({ error: "The photo must be JPEG, PNG or WebP" }, 400);
+        const path = `${business}/${crypto.randomUUID()}.${ext}`;
+        const { data, error } = await db.storage.from("photos").createSignedUploadUrl(path);
+        if (error) throw new Error(error.message);
+        return json({ ok: true, path: data.path, token: data.token, url: db.storage.from("photos").getPublicUrl(path).data.publicUrl });
+      }
 
       case "recording-upload": {
         // Signed upload URL for the administrator's recording of a fake call (the page uploads the file itself).

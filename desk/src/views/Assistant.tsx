@@ -1,9 +1,9 @@
 /* AI assistant: operation mode, routing, guardrails and customer notifications. */
-import { useState } from 'react';
-import { Bell, Check, Cpu, Eye, MessagesSquare, Route, ScrollText, Sparkles, Timer as TimerIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AudioLines, Bell, Check, Cpu, Eye, MessagesSquare, Route, ScrollText, Sparkles, Timer as TimerIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp, canHandOff, firstResponder } from '@/store/app';
-import { saveSettings } from '@/store/actions';
+import { loadVoice, saveSettings, type VoiceSettings } from '@/store/actions';
 import { useI18n } from '@/i18n';
 import { useLabels, useRole } from '@/hooks';
 import { lower } from '@/lib/labels';
@@ -20,6 +20,55 @@ type Tab = 'mode' | 'script' | 'harness' | 'transcripts';
 
 const MODES: OperationMode[] = ['copilot', 'overflow', 'autonomous'];
 const EVENTS = ['booked', 'rescheduled', 'cancelled', 'reminder'] as const;
+
+/** Read-only: the voice settings in Vapi. They change only with the Vapi deploy script. */
+function VoiceCard() {
+  const { t, fmt } = useI18n();
+  const mode = useApp(s => s.mode);
+  const business = useApp(s => s.business!.id);
+  const [v, setV] = useState<VoiceSettings | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (mode !== 'live') return;
+    setV(null); setError('');
+    loadVoice(business).then(setV, e => setError((e as Error).message));
+  }, [mode, business]);
+  const join = (...x: (string | number | null | undefined)[]) => x.filter(y => y !== null && y !== undefined && y !== '').join(' · ') || '—';
+  const sec = (n?: number | null) => (n === null || n === undefined ? '—' : t('asst.sec', { n }));
+  const rows: [string, string][] = v ? [
+    [t('voice.model'), join(v.model.provider, v.model.model)],
+    [t('voice.temperature'), join(v.model.temperature)],
+    [t('voice.voice'), join(v.voice.provider, v.voice.voice_id, v.voice.model)],
+    [t('voice.stt'), join(v.transcriber.provider, v.transcriber.model, v.transcriber.language)],
+    [t('voice.silence'), sec(v.silence_timeout_sec)],
+    [t('voice.maxDuration'), sec(v.max_duration_sec)],
+    [t('voice.wait'), sec(v.wait_sec)],
+    [t('voice.recording'), v.recording === null || v.recording === undefined ? '—' : v.recording ? t('voice.on') : t('voice.off')],
+  ] : [];
+  return (
+    <Card>
+      <CardHeader icon={<AudioLines />} title={t('voice.title')} right={<Badge tone="gray">{t('voice.readOnly')}</Badge>} />
+      <div className="grid gap-3 px-4 pb-4">
+        {mode !== 'live' && <p className="text-[13px] text-muted">{t('voice.liveOnly')}</p>}
+        {mode === 'live' && error && <p className="text-[13px] text-rose-600">{error}</p>}
+        {mode === 'live' && !v && !error && <p className="text-[13px] text-muted">{t('common.loading')}</p>}
+        {v && (
+          <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px]">
+            {rows.map(([k, val]) => (
+              <div key={k} className="contents">
+                <dt className="text-muted">{k}</dt>
+                <dd className="min-w-0 truncate font-mono text-[12.5px] text-fg" title={val}>{val}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <p className="text-xs leading-relaxed text-muted">
+          {t('voice.howToChange')}{v?.updated_at ? ` ${t('voice.updated', { when: fmt.stamp(v.updated_at) })}` : ''}
+        </p>
+      </div>
+    </Card>
+  );
+}
 
 export function Assistant() {
   const { t, lang } = useI18n();
@@ -145,7 +194,7 @@ export function Assistant() {
               </div>
             </div>
           </Card>
-
+          <VoiceCard />
         </div>
 
         <fieldset disabled={!owner} className="m-0 min-w-0 self-start border-0 p-0">

@@ -5,13 +5,41 @@ import { useApp } from '@/store/app';
 import { useChat, WebChat } from '@/sim/chat';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
-import { Button } from '@/components/ui';
+import { Badge, Button } from '@/components/ui';
 import { BizIcon } from '@/components/BizIcon';
 import { DemoNotice } from './CallScreen';
 import { Bubble, Dots, useAutoScroll } from './parts';
+import { CATALOG_TONE, useAge } from '@/views/Catalog';
+import type { CatalogItem } from '@/types';
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Catalog items with a photo that an AI message names (whole word); sold items are left out. */
+function mentioned(text: string, items: CatalogItem[]) {
+  return items.filter(x => x.photo && x.name.trim() && x.status !== 'sold' && new RegExp(`(^|[^\\p{L}])${esc(x.name.trim())}($|[^\\p{L}])`, 'iu').test(text)).slice(0, 3);
+}
+
+function PhotoCards({ items }: { items: CatalogItem[] }) {
+  const { t } = useI18n();
+  const age = useAge();
+  return (
+    <div className="flex gap-2 overflow-x-auto pb-1">
+      {items.map(x => (
+        <figure key={x.id} className="w-36 shrink-0 overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+          <img src={x.photo} alt={x.name} loading="lazy" className="aspect-[4/3] w-full object-cover" />
+          <figcaption className="grid gap-0.5 p-2">
+            <span className="truncate text-[12.5px] font-semibold text-fg">{x.name}</span>
+            <span className="truncate text-[11px] text-muted">{[x.sex && t(`catalog.sex.${x.sex}`), age(x.birth_date)].filter(Boolean).join(' · ')}</span>
+            <Badge tone={CATALOG_TONE[x.status]} className="mt-0.5 w-fit text-[10.5px]">{t(`catalog.status.${x.status}`)}</Badge>
+          </figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
 
 export function ChatScreen({ standalone }: { standalone?: boolean }) {
-  const { t } = useI18n();
+  const { t, td } = useI18n();
   const mode = useApp(s => s.mode);
   const business = useApp(s => s.business);
   const config = useApp(s => s.config);
@@ -24,12 +52,18 @@ export function ChatScreen({ standalone }: { standalone?: boolean }) {
 
   const ended = chat.mode === 'ended';
   const statusText = chat.mode ? t(`chat.status.${chat.mode}` as 'chat.status.ai') : t('chat.online');
-  const send = async () => {
-    const v = text;
+  const send = async (q?: string) => {
+    const v = q ?? text;
     if (!v.trim()) return;
-    setText('');
-    if (!(await WebChat.send(v))) setText(v);
+    if (!q) setText('');
+    if (!(await WebChat.send(v)) && !q) setText(v);
   };
+  // Quick replies: up to 4 FAQ questions that the owner marked (Business data → FAQ), else the first 4 short ones.
+  // They show until the visitor writes the first message.
+  const faq = config.knowledge_base.faq.filter(f => f.q);
+  const marked = faq.filter(f => f.quick);
+  const quick = chat.messages.some(m => m.speaker === 'caller') ? []
+    : (marked.length ? marked : faq.filter(f => f.q.length <= 48)).slice(0, 4).map(f => td(f.q));
   // The visitor waits for a reply: after their own message, until the AI or the team answers.
   const last = chat.messages[chat.messages.length - 1];
   const waiting = !ended && (chat.busy || (last?.speaker === 'caller' && chat.mode !== 'ringing'));
@@ -60,9 +94,15 @@ export function ChatScreen({ standalone }: { standalone?: boolean }) {
           </div>
         ) : (
           <div className="flex flex-col gap-1.5">
-            {chat.messages.map((m, i) => (
-              <Bubble key={m.id ?? i} m={m} mine={m.speaker === 'caller'} who={m.speaker === 'ai' ? t('chat.who.ai') : m.speaker === 'admin' ? t('chat.who.admin') : undefined} />
-            ))}
+            {chat.messages.map((m, i) => {
+              const pics = m.speaker === 'ai' && config.catalog?.length ? mentioned(m.text, config.catalog) : [];
+              return (
+                <div key={m.id ?? i} className="contents">
+                  <Bubble m={m} mine={m.speaker === 'caller'} who={m.speaker === 'ai' ? t('chat.who.ai') : m.speaker === 'admin' ? t('chat.who.admin') : undefined} />
+                  {pics.length > 0 && <PhotoCards items={pics} />}
+                </div>
+              );
+            })}
             {waiting && <div className="w-fit rounded-[18px] rounded-bl-md bg-indigo/14 px-3 py-2.5 text-muted"><Dots /></div>}
           </div>
         )}
@@ -75,8 +115,19 @@ export function ChatScreen({ standalone }: { standalone?: boolean }) {
           <Button size="sm" variant="primary" onClick={() => WebChat.reset()}><MessageSquarePlus />{t('chat.new')}</Button>
         </div>
       ) : (
+        <div className="border-t border-line">
+        {quick.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 px-3 pt-2.5" aria-label={t('chat.quick')}>
+            {quick.map(q => (
+              <button key={q} type="button" disabled={chat.busy} onClick={() => send(q)}
+                className="rounded-full border border-teal-500/40 bg-teal-500/8 px-3 py-1.5 text-left text-[12px] leading-tight font-medium text-teal-800 transition hover:bg-teal-500/15 disabled:opacity-50 dark:text-teal-200">
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
         <form
-          className="flex items-end gap-2 border-t border-line px-3 py-2.5"
+          className="flex items-end gap-2 px-3 py-2.5"
           onSubmit={e => { e.preventDefault(); send(); }}
         >
           <textarea
@@ -96,6 +147,7 @@ export function ChatScreen({ standalone }: { standalone?: boolean }) {
             <SendHorizontal className="size-[18px]" />
           </button>
         </form>
+        </div>
       )}
     </div>
   );

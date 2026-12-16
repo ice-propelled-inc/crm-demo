@@ -8,14 +8,27 @@ import { useAuth } from '@/live/auth';
 import { useI18n } from '@/i18n';
 import { usePlatformAdmin, useRole } from '@/hooks';
 import { initials } from '@/lib/labels';
-import { Avatar, Badge, Button, Card, CardHeader, Empty, Field, Input, Modal, PageHead, Switch } from '@/components/ui';
+import { Avatar, Badge, Button, Card, CardHeader, Empty, Field, Input, LiveDot, Modal, PageHead, Switch } from '@/components/ui';
 
 const TOGGLES: AuthToggle[] = ['oauth_required', 'mfa_enabled', 'public_read'];
 // The value of each toggle that can lock people out: ask first.
 const RISKY: Record<AuthToggle, boolean> = { oauth_required: true, mfa_enabled: true, public_read: false };
 
-export function Users() {
+/** "Active now" (last 5 min, green dot), "Active 3 h ago", or "Never signed in". */
+function Activity({ at }: { at?: string | null }) {
   const { t, fmt } = useI18n();
+  const now = at && Date.now() - Date.parse(at) < 6 * 60_000;
+  return (
+    <span className="hidden w-36 shrink-0 items-center gap-1.5 text-xs text-muted sm:flex" title={at ? fmt.stamp(at) : undefined}>
+      {now && <LiveDot tone="green" />}
+      {now ? <span className="font-medium text-emerald-700 dark:text-emerald-400">{t('users.activeNow')}</span>
+        : at ? t('users.activeAgo', { when: fmt.relative(at) }) : t('users.neverSeen')}
+    </span>
+  );
+}
+
+export function Users() {
+  const { t } = useI18n();
   const mode = useApp(s => s.mode);
   const business = useApp(s => s.business)!;
   const config = useApp(s => s.config)!;
@@ -61,7 +74,7 @@ export function Users() {
                   {u.role === 'owner' && <Crown className="absolute -top-1.5 -right-1.5 size-3.5 rounded-full bg-surface p-[1px] text-amber-500" />}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[13.5px] text-fg">{u.email}{u.email === me?.email && <span className="ml-1.5 text-xs text-muted">· {t('users.you')}</span>}</span>
-                <span className="hidden text-xs text-muted sm:inline">{fmt.stamp(u.created_at)}</span>
+                <Activity at={u.last_seen_at} />
                 <span className="flex items-center gap-1.5 text-xs text-muted" title={me?.mfa_enabled ? '' : t('users.mfaGlobalOff')}>
                   <Switch checked={Boolean(u.mfa_required)} label={t('users.mfaUser', { email: u.email })}
                     onCheckedChange={async v => { if (await setUserMfa(business.id, u.email, v)) load(); }} />

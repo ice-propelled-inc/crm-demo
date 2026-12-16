@@ -61,6 +61,15 @@ export function agentPrompt(config: any, schedule: any, channel: "phone" | "chat
     lines.push("", `## Menu (prices in ${c.currency})`,
       ...menu.map((m: any) => `- ${m.name}, ${m.price}${m.description ? ` - ${m.description}` : ""}`));
   }
+  // Catalog (the breeder's puppies): the owner keeps it current on the desk; sold items are left out.
+  const catalog = (Array.isArray(config.catalog) ? config.catalog : []).filter((x: any) => x?.name && x.status !== "sold");
+  if (catalog.length) {
+    lines.push("", `## ${labels.catalog || "Catalog"} (the current list from the owner: name, details, status)`,
+      "Offer only items with the status available. A reserved item is taken: say so if asked. A coming item is not " +
+      "ready yet. Do not promise or hold a specific item: the owner confirms it at the visit or the video call.",
+      ...catalog.map((x: any) => `- ${x.name}: ${[x.breed, x.sex, x.colour, x.birth_date ? `born ${x.birth_date}` : "",
+        x.price ? `${x.price} ${c.currency}` : "", x.note].filter(Boolean).join(", ")} - ${x.status}`));
+  }
   lines.push("", "## Knowledge base", ...config.knowledge_base.faq.map((f: any) => `Q: ${f.q}\nA: ${f.a}`));
   return lines.join("\n");
 }
@@ -89,6 +98,24 @@ async function findAssistant(business: string, list?: any[]): Promise<any | unde
     list ? Promise.resolve(list) : vapi("GET", "/assistant?limit=100"),
   ]);
   return all.find((a: any) => row?.vapi_assistant_id && a.id === row.vapi_assistant_id) || all.find(AT_BIZ(business));
+}
+
+// Read-only Voice card of the desk: the voice settings of the business's Vapi assistant (no prompt, no server URL).
+export async function voiceSettings(business: string): Promise<Record<string, unknown> | null> {
+  const a = await findAssistant(business);
+  if (!a) return null;
+  return {
+    name: a.name ?? null,
+    updated_at: a.updatedAt ?? null,
+    model: { provider: a.model?.provider ?? null, model: a.model?.model ?? null, temperature: a.model?.temperature ?? null },
+    voice: { provider: a.voice?.provider ?? null, voice_id: a.voice?.voiceId ?? null, model: a.voice?.model ?? null },
+    transcriber: { provider: a.transcriber?.provider ?? null, model: a.transcriber?.model ?? null, language: a.transcriber?.language ?? null },
+    silence_timeout_sec: a.silenceTimeoutSeconds ?? null,
+    max_duration_sec: a.maxDurationSeconds ?? null,
+    wait_sec: a.startSpeakingPlan?.waitSeconds ?? null,
+    stop_words: a.stopSpeakingPlan?.numWords ?? null,
+    recording: a.artifactPlan?.recordingEnabled ?? null,
+  };
 }
 
 // The assistant settings that come from the business data and the harness (both on create and on update).

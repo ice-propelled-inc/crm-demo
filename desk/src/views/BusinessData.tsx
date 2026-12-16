@@ -1,6 +1,6 @@
 /* Business data editor: profile and hours, resources, services, knowledge base. Saving rebuilds the AI prompt. */
 import { useEffect, useState } from 'react';
-import { Archive, BookOpen, Building2, ChevronDown, Clock, Plus, RotateCcw, Tags, Trash2, Users, Wrench } from 'lucide-react';
+import { Archive, BookOpen, Building2, ChevronDown, Clock, PawPrint, Plus, RotateCcw, Tags, Trash2, Users, Wrench } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { archiveBusiness, deleteBusiness, resetBusinessData } from '@/store/actions';
 import { useI18n } from '@/i18n';
@@ -12,9 +12,10 @@ import { Badge, Button, Card, CardHeader, Field, Input, Modal, PageHead, Segment
 import type { Hours } from '@/types';
 import { DataSaveBar, HistoryButton, update, type Draft } from './dataTools';
 import { OpenQuestions } from './OpenQuestions';
+import { Catalog } from './Catalog';
 import { SearchInput } from './common';
 
-type Tab = 'profile' | 'resources' | 'services' | 'faq';
+type Tab = 'profile' | 'resources' | 'services' | 'faq' | 'catalog';
 // Wording of this business on the desk and in the AI data (resource_field stays: the tools use it).
 const LABEL_KEYS = ['business', 'resource', 'resources', 'customer', 'booking', 'bookings', 'admin', 'logo', 'closed'];
 
@@ -43,7 +44,7 @@ function HoursInput({ value, onChange }: { value?: Record<string, Hours>; onChan
 const num = (v: string) => (v === '' ? 0 : Number(v));
 
 export function BusinessData() {
-  const { t, lang } = useI18n();
+  const { t, td, lang } = useI18n();
   const L = useLabels();
   const mode = useApp(s => s.mode);
   const config = useApp(s => s.config)!;
@@ -61,6 +62,7 @@ export function BusinessData() {
   const live = mode === 'live';
   const owner = useRole() === 'owner';
   const platform = usePlatformAdmin();
+  const catalogTitle = td(c.labels?.catalog || 'Catalog');
 
   return (
     <div className="pb-16">
@@ -87,6 +89,7 @@ export function BusinessData() {
           { value: 'resources', label: L('resources'), icon: <Users /> },
           { value: 'services', label: t('data.tab.services'), icon: <Wrench /> },
           { value: 'faq', label: t('data.tab.faq'), icon: <BookOpen /> },
+          ...(c.catalog ? [{ value: 'catalog' as Tab, label: catalogTitle, icon: <PawPrint /> }] : []),
         ]}
       />
 
@@ -249,6 +252,7 @@ export function BusinessData() {
                     <button type="button" onClick={() => setFaqOpen(open ? null : i)} aria-expanded={open}
                       className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[13.5px] font-medium text-fg">
                       <span className="min-w-0 flex-1 truncate">{f.q || <span className="text-muted italic">{t('data.q')}</span>}</span>
+                      {f.quick && <Badge tone="teal" className="shrink-0">{t('data.faq.quickTag')}</Badge>}
                       <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform duration-300', open && 'rotate-180')} />
                     </button>
                     <div className="grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ gridTemplateRows: open ? '1fr' : '0fr' }}>
@@ -260,6 +264,11 @@ export function BusinessData() {
                               onClick={() => { update(x => { x.config.knowledge_base.faq.splice(i, 1); }); setFaqOpen(null); }}><Trash2 /></Button>
                           </div>
                           <Textarea value={f.a} placeholder={t('data.a')} rows={3} onChange={e => update(x => { x.config.knowledge_base.faq[i].a = e.target.value; })} className="bg-surface text-[12.5px]" />
+                          <label className="flex items-center gap-2 text-[12.5px] text-fg-2">
+                            <Switch checked={Boolean(f.quick)} label={t('data.faq.quick')}
+                              onCheckedChange={v => update(x => { if (v) x.config.knowledge_base.faq[i].quick = true; else delete x.config.knowledge_base.faq[i].quick; })} />
+                            {t('data.faq.quick')}
+                          </label>
                         </div>
                       </div>
                     </div>
@@ -272,6 +281,7 @@ export function BusinessData() {
       )}
 
       </fieldset>
+      {tab === 'catalog' && c.catalog && <Catalog title={catalogTitle} owner={owner} />}
 
       {owner && <DataSaveBar />}
 

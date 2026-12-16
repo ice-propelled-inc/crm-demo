@@ -60,6 +60,22 @@ async function loadMe(): Promise<Me> {
 
 let onChange: (() => void) | null = null;
 
+/** Activity column of the Users page: tell the backend that the signed-in user uses the desk (at start, then every 5 min). */
+function seen() {
+  const { token, me } = useAuth.getState();
+  if (!token || !me?.signed_in || document.visibilityState !== 'visible') return;
+  fetch(`${functionsBase()}/admin`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey || '', Authorization: `Bearer ${bearer()}` },
+    body: JSON.stringify({ action: 'seen' }),
+  }).catch(() => {});
+}
+let seenTimer: ReturnType<typeof setInterval> | null = null;
+function startSeen() {
+  seen();
+  if (!seenTimer) seenTimer = setInterval(seen, 5 * 60_000);
+}
+
 /** Read the session (also the one OAuth returns in the URL) and the user's businesses. */
 export async function initAuth(changed: () => void) {
   onChange = changed;
@@ -75,13 +91,14 @@ export async function initAuth(changed: () => void) {
     useAuth.setState({ me: PIN_MODE });
   }
   useAuth.setState({ ready: true });
+  startSeen();
   sb.auth.onAuthStateChange((event, session) => {
     const token = session?.access_token ?? null;
     const was = useAuth.getState().token;
     useAuth.setState({ token });
     // A refreshed token changes nothing else; sign-in, sign-out and the 2FA confirmation reload the user's businesses.
     if (event !== 'MFA_CHALLENGE_VERIFIED' && (event === 'TOKEN_REFRESHED' || Boolean(was) === Boolean(token))) return;
-    loadMe().then(me => { useAuth.setState({ me }); onChange?.(); }).catch(e => console.warn(e));
+    loadMe().then(me => { useAuth.setState({ me }); onChange?.(); seen(); }).catch(e => console.warn(e));
   });
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Command, Menu, Moon, PhoneCall, PlayCircle, RefreshCw, Sun, Headset } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
+import { Check, ChevronDown, Command, Menu, Moon, PhoneCall, PlayCircle, RefreshCw, Settings2, Sparkles, Sun, Headset } from 'lucide-react';
 import { fmtDuration } from '@/lib/time';
 import { navigate } from '@/lib/router';
 import { useApp } from '@/store/app';
@@ -9,7 +10,53 @@ import { useI18n } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { UserMenu } from '@/components/layout/Login';
 import { Badge, Button, Tip, type Tone } from '@/components/ui';
-import type { StatusBadge } from '@/types';
+import { saveSettings } from '@/store/actions';
+import { useRole } from '@/hooks';
+import type { OperationMode, StatusBadge } from '@/types';
+
+const MODES: OperationMode[] = ['copilot', 'overflow', 'autonomous'];
+
+/** Operation mode menu: the owner changes the mode here or in AI assistant → Mode; other roles only see it. */
+function ModeMenu() {
+  const { t } = useI18n();
+  const current = useApp(s => s.settings?.operation_mode);
+  const owner = useRole() === 'owner';
+  if (!current) return null;
+  return (
+    <DropdownMenu.Root>
+      <Tip content={t('asst.mode')} side="bottom">
+        <DropdownMenu.Trigger asChild>
+          <button type="button" className="flex shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-teal-500/50 focus-visible:outline-none" aria-label={t('asst.mode')}>
+            <Badge tone="amber" className="h-6 cursor-pointer hover:brightness-95"><Sparkles /><span className="hidden @lg:inline">{t(`opmode.${current}` as 'opmode.copilot')}</span><ChevronDown className="opacity-60" /></Badge>
+          </button>
+        </DropdownMenu.Trigger>
+      </Tip>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="start" sideOffset={6} className="z-[60] w-72 rounded-xl border border-line bg-surface p-1.5 shadow-pop">
+          <div className="px-2 pt-1 pb-1.5 text-[11.5px] font-semibold tracking-wide text-muted uppercase">{t('asst.mode')}</div>
+          {MODES.map(id => (
+            <DropdownMenu.Item key={id} disabled={!owner} onSelect={() => { if (id !== current) saveSettings({ operation_mode: id }); }}
+              className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2 outline-none data-[disabled]:cursor-default data-[highlighted]:bg-surface-3">
+              <span className={cn('mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-2', id === current ? 'border-teal-600 bg-teal-600 text-white' : 'border-line-strong')}>
+                {id === current && <Check className="size-2.5" strokeWidth={3} />}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[13px] font-semibold text-fg">{t(`opmode.${id}` as 'opmode.copilot')}</span>
+                <span className="block text-[11.5px] leading-snug text-muted">{t(`asst.mode.${id}.tag` as 'asst.mode.copilot.tag')}</span>
+              </span>
+            </DropdownMenu.Item>
+          ))}
+          {!owner && <div className="px-2 pt-1 pb-1.5 text-[11.5px] text-muted">{t('role.readOnly')}</div>}
+          <DropdownMenu.Separator className="my-1 h-px bg-line" />
+          <DropdownMenu.Item onSelect={() => navigate('assistant')}
+            className="flex cursor-pointer items-center gap-2 rounded-lg p-2 text-[13px] text-fg-2 outline-none data-[highlighted]:bg-surface-3 [&_svg]:size-4">
+            <Settings2 />{t('topbar.modeSettings')}
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
 
 function StatusChip({ s, onClick, hint, grow }: { s: StatusBadge; onClick?: () => void; hint?: string; grow?: boolean }) {
   const { t } = useI18n();
@@ -69,6 +116,8 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenu} aria-label={t('nav.menu')}><Menu /></Button>
 
       {mode === 'demo' && <Tip content={t('mode.demo.hint')} side="bottom"><span className="shrink-0"><Badge tone="violet" className="h-6"><PlayCircle />{t('mode.demo')}</Badge></span></Tip>}
+
+      <ModeMenu />
 
       {/* Status chips take the free space and shrink (truncate) instead of sliding under the controls on the right. */}
       <div className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-hidden @xl:flex">

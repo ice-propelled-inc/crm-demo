@@ -115,6 +115,13 @@ export interface BusinessInfo {
 }
 export interface ModeInfo { id: OperationMode; label: string; call?: string; chat?: string }
 
+export type CatalogStatus = 'available' | 'reserved' | 'coming' | 'sold';
+/** One catalog item (the breeder's puppy). */
+export interface CatalogItem {
+  id: string; name: string; status: CatalogStatus;
+  breed?: string; sex?: 'male' | 'female' | ''; colour?: string; birth_date?: string; price?: number; photo?: string; note?: string;
+}
+
 export interface AgentConfig {
   version?: number;
   labels?: Record<string, string>;
@@ -124,7 +131,8 @@ export interface AgentConfig {
     operation_mode?: OperationMode; operation_modes?: ModeInfo[];
     admin_availability?: Availability; notifications?: NotificationSettings;
   };
-  knowledge_base: { faq: { q: string; a: string }[]; files?: unknown[] };
+  knowledge_base: { faq: { q: string; a: string; quick?: boolean }[]; files?: unknown[] };
+  catalog?: CatalogItem[];
   services: Service[];
   appointment_fields: Field[];
   appointment_statuses: { id: string; label: string; meaning?: string }[];
