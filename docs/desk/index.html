@@ -12,11 +12,11 @@
       // Apply the saved theme before the first paint (no white flash in dark mode).
       try {
         var t = localStorage.getItem('vm.theme');
-        if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+        if (t !== 'light') document.documentElement.classList.add('dark');
       } catch (e) { /* storage unavailable */ }
     </script>
-    <script type="module" crossorigin src="./assets/index-CtOLi2RV.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CJyljgr0.css">
+    <script type="module" crossorigin src="./assets/index-BcGHQiEE.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DyBeXRGd.css">
   </head>
   <body>
     <div id="root"></div>

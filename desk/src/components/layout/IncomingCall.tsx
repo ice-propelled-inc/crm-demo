@@ -32,7 +32,7 @@ export function IncomingCall() {
           transition={{ type: 'spring', bounce: 0.25, duration: 0.45 }}
           className="fixed top-[calc(env(safe-area-inset-top,0px)+4.25rem)] left-1/2 z-[70] w-[min(440px,calc(100vw-2rem))] -translate-x-1/2"
         >
-          <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-pop">
+          <div className="overflow-hidden vm-glass rounded-2xl border border-line shadow-pop">
             <div className="flex items-center gap-3.5 p-4">
               <span className="relative grid size-12 shrink-0 place-items-center">
                 <span className="vm-halo absolute inset-0 rounded-full bg-emerald-500/35" />
@@ -43,7 +43,7 @@ export function IncomingCall() {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-semibold tracking-wide text-emerald-700 uppercase dark:text-emerald-400">{inc.label}</div>
-                <div className="truncate text-lg leading-tight font-semibold tracking-tight text-fg tnum">{inc.phone || L('customer')}</div>
+                <div className="truncate font-mono text-lg leading-tight tracking-tight text-fg">{inc.phone || L('customer')}</div>
                 {left !== null && (
                   <div className="mt-0.5 flex items-center gap-1 text-xs text-muted">
                     <Sparkles className="size-3.5 text-violet-500" />

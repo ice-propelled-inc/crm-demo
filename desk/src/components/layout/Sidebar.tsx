@@ -1,9 +1,10 @@
 import { DropdownMenu } from 'radix-ui';
 import {
   AudioLines, CalendarDays, Check, ChevronsUpDown, Database, LayoutDashboard, ListChecks, MessagesSquare,
-  MessageSquareText, PhoneCall, Plus, QrCode, Sparkles, ClipboardList, UsersRound,
+  MessageSquareText, PhoneCall, Plus, Sparkles, ClipboardList, UsersRound,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { motion } from 'motion/react';
 import { useApp } from '@/store/app';
 import { useUi } from '@/store/ui';
 import { openBusiness, saveSettings } from '@/store/actions';
@@ -17,25 +18,45 @@ import { NewBusinessDialog } from '@/components/layout/NewBusiness';
 import { initials } from '@/lib/labels';
 import type { Availability } from '@/types';
 
-function NavItem({ view, icon, children, count, hot, current, onNavigate }: {
-  view: View; icon: ReactNode; children: ReactNode; count?: number; hot?: boolean; current: View; onNavigate?: () => void;
+/** Counter that bumps when its value grows. */
+function Count({ n, hot }: { n: number; hot?: boolean }) {
+  const prev = useRef(n);
+  const [bump, setBump] = useState(0);
+  useEffect(() => { if (n > prev.current) setBump(b => b + 1); prev.current = n; }, [n]);
+  return (
+    <span key={bump} className={cn('min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-semibold tnum', bump > 0 && 'vm-bump',
+      hot ? 'bg-coral text-white' : 'bg-surface-3 text-fg-2 ring-1 ring-line')}>{n}</span>
+  );
+}
+
+/** Small equalizer beside "Live conversation" while a conversation is in progress. */
+function Eq() {
+  return (
+    <span className="flex h-3.5 items-center gap-[2px]" aria-hidden="true">
+      {[0, 0.2, 0.4, 0.1].map((d, i) => <span key={i} className="vm-bar h-full w-[2px] rounded-full bg-mint" style={{ animationDelay: `${d}s` }} />)}
+    </span>
+  );
+}
+
+function NavItem({ view, icon, children, count, hot, live, current, onNavigate }: {
+  view: View; icon: ReactNode; children: ReactNode; count?: number; hot?: boolean; live?: boolean; current: View; onNavigate?: () => void;
 }) {
   const active = current === view;
   return (
     <a
       href={`#/${view}`}
       onClick={onNavigate}
+      aria-current={active ? 'page' : undefined}
       className={cn(
-        'group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors [&_svg]:size-[17px]',
-        active ? 'bg-surface text-fg shadow-card ring-1 ring-line' : 'text-fg-2 hover:bg-surface-3/70 hover:text-fg',
+        'group relative z-0 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors [&_svg]:size-[17px]',
+        active ? 'text-brand-fg' : 'text-fg-2 hover:bg-surface-3/70 hover:text-fg',
       )}
     >
-      <span className={cn('transition-colors', active ? 'text-teal-600 dark:text-teal-400' : 'text-muted group-hover:text-fg-2')}>{icon}</span>
+      {active && <motion.span layoutId="nav-active" className="absolute inset-0 -z-10 rounded-lg bg-peach shadow-[var(--glow-peach)]" transition={{ type: 'spring', bounce: 0.2, duration: 0.45 }} />}
+      <span className={cn('transition-colors', active ? 'text-brand-fg' : 'text-muted group-hover:text-fg-2')}>{icon}</span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {!!count && (
-        <span className={cn('min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-semibold tnum',
-          hot ? 'bg-rose-500 text-white' : 'bg-surface-3 text-fg-2 ring-1 ring-line')}>{count}</span>
-      )}
+      {live && <Eq />}
+      {!!count && <Count n={count} hot={hot} />}
     </a>
   );
 }
@@ -62,14 +83,26 @@ export function BusinessSwitcher() {
     <>
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button className="flex w-full items-center gap-2.5 rounded-xl p-1.5 text-left transition hover:bg-surface-3/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50" aria-label={t('business.switch')}>
-          <BizIcon id={business.id} icon={business.icon} size={36} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[14px] leading-tight font-semibold text-fg">{config.clinic.name}</span>
-            <span className="block truncate text-xs text-muted">{name(business)}</span>
-          </span>
-          <ChevronsUpDown className="size-4 shrink-0 text-muted" />
-        </button>
+        {business.mascot ? (
+          // Business card on cream with the mascot looking over its top edge.
+          <button className="relative mt-6 flex w-full items-center gap-2.5 rounded-2xl bg-cream px-3 pt-3 pb-2.5 text-left text-cream-ink shadow-card ring-1 ring-black/5 transition hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50" aria-label={t('business.switch')}>
+            <img src={business.mascot} alt="" className="pointer-events-none absolute -top-7 right-9 size-14 rounded-full object-cover object-top shadow-md ring-[3px] ring-cream" />
+            <span className="min-w-0 flex-1 pr-14">
+              <span className="block truncate text-[14px] leading-tight font-semibold">{config.clinic.name}</span>
+              <span className="block truncate text-xs opacity-70">{name(business)}</span>
+            </span>
+            <ChevronsUpDown className="size-4 shrink-0 opacity-60" />
+          </button>
+        ) : (
+          <button className="flex w-full items-center gap-2.5 rounded-xl p-1.5 text-left transition hover:bg-surface-3/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50" aria-label={t('business.switch')}>
+            <BizIcon id={business.id} icon={business.icon} size={36} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] leading-tight font-semibold text-fg">{config.clinic.name}</span>
+              <span className="block truncate text-xs text-muted">{name(business)}</span>
+            </span>
+            <ChevronsUpDown className="size-4 shrink-0 text-muted" />
+          </button>
+        )}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="start" sideOffset={6} className="z-[60] w-[268px] rounded-xl border border-line bg-surface p-1.5 shadow-pop">
@@ -80,7 +113,7 @@ export function BusinessSwitcher() {
               onSelect={() => { if (b.id !== business.id) openBusiness(b.id); }}
               className="flex cursor-pointer items-center gap-2.5 rounded-lg p-1.5 text-[13px] outline-none data-[highlighted]:bg-surface-3"
             >
-              <BizIcon id={b.id} icon={b.icon} size={28} className="rounded-lg" />
+              <BizIcon id={b.id} icon={b.icon} image={b.app_icon} size={28} className="rounded-lg" />
               <span className="min-w-0 flex-1 truncate font-medium text-fg">{name(b)}</span>
               {b.id === business.id && <Check className="size-4 text-teal-600 dark:text-teal-400" />}
             </DropdownMenu.Item>
@@ -115,7 +148,6 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const mode = useApp(s => s.mode);
   const setPhoneOpen = useUi(s => s.setPhoneOpen);
   const setPhoneTab = useUi(s => s.setPhoneTab);
-  const setQrOpen = useUi(s => s.setQrOpen);
   const role = useRole();
 
   const live = Object.values(calls).filter(c => c.status !== 'ended').length;
@@ -128,7 +160,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2.5 px-4 pt-4 pb-2">
-        <span className="grid size-8 place-items-center rounded-[10px] vm-gradient text-white shadow-sm"><AudioLines className="size-[18px]" /></span>
+        <span className="vm-logo grid size-8 place-items-center rounded-[10px] vm-gradient text-white shadow-sm"><AudioLines className="size-[18px]" /></span>
         <div className="min-w-0 leading-tight">
           <div className="truncate text-[14px] font-semibold tracking-tight text-fg">{t('app.name')}</div>
           <div className="truncate text-[11px] text-muted">{t('app.tagline')}</div>
@@ -138,7 +170,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 pt-2">
         <Group title={t('nav.group.ops')}>
           <NavItem view="overview" icon={<LayoutDashboard />} current={view} onNavigate={onNavigate}>{t('nav.overview')}</NavItem>
-          <NavItem view="live" icon={<AudioLines />} count={live} current={view} onNavigate={onNavigate}>{t('nav.live')}</NavItem>
+          <NavItem view="live" icon={<AudioLines />} count={live} live={live > 0} current={view} onNavigate={onNavigate}>{t('nav.live')}</NavItem>
           <NavItem view="conversations" icon={<MessagesSquare />} current={view} onNavigate={onNavigate}>{t('nav.conversations')}</NavItem>
           <NavItem view="tasks" icon={<ListChecks />} count={open.length} hot={urgent} current={view} onNavigate={onNavigate}>{t('nav.tasks')}</NavItem>
         </Group>
@@ -157,9 +189,6 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </button>
           <button onClick={() => openPhone('chat')} className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] font-medium text-fg-2 transition-colors hover:bg-surface-3/70 hover:text-fg [&_svg]:size-[17px]">
             <MessageSquareText className="text-violet-600 dark:text-violet-400" />{t('nav.webChat')}
-          </button>
-          <button onClick={() => { setQrOpen(true); onNavigate?.(); }} className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] font-medium text-fg-2 transition-colors hover:bg-surface-3/70 hover:text-fg [&_svg]:size-[17px]">
-            <QrCode className="text-muted" />{t('nav.openOnPhone')}
           </button>
         </Group>
       </nav>

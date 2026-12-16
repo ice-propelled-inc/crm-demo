@@ -13,7 +13,7 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'outli
 type Size = 'xs' | 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-fg text-bg hover:opacity-90 shadow-sm dark:bg-white dark:text-zinc-900',
+  primary: 'bg-peach text-brand-fg font-semibold hover:brightness-105 shadow-[var(--glow-peach)]',
   secondary: 'bg-surface text-fg border border-line hover:bg-surface-2 shadow-card',
   outline: 'border border-line-strong text-fg hover:bg-surface-2',
   ghost: 'text-fg-2 hover:bg-surface-3 hover:text-fg',
@@ -36,8 +36,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
       <button
         ref={ref}
         type={type}
+        data-ripple=""
         className={cn(
-          'inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-[background,opacity,color,box-shadow] duration-150',
+          'relative overflow-hidden inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-[background,opacity,color,box-shadow] duration-150',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 focus-visible:ring-offset-1 focus-visible:ring-offset-bg',
           'disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0',
           VARIANTS[variant], SIZES[size], className,
@@ -92,7 +93,7 @@ export function LiveDot({ tone = 'green', pulse = true, className }: { tone?: To
 /* ---------- Card ---------- */
 
 export function Card({ className, children, as: As = 'section' }: { className?: string; children: ReactNode; as?: 'section' | 'div' }) {
-  return <As className={cn('rounded-2xl border border-line bg-surface shadow-card', className)}>{children}</As>;
+  return <As className={cn('vm-spot rounded-2xl border border-line bg-surface/85 shadow-card backdrop-blur-sm', className)}>{children}</As>;
 }
 
 export function CardHeader({ title, icon, right, sub, className }: { title: ReactNode; icon?: ReactNode; right?: ReactNode; sub?: ReactNode; className?: string }) {
@@ -116,7 +117,7 @@ export function PageHead({ title, sub, actions, icon }: { title: ReactNode; sub?
       <div className="flex min-w-0 items-center gap-3">
         {icon && <span className="grid size-10 place-items-center rounded-xl border border-line bg-surface text-fg-2 shadow-card [&_svg]:size-5">{icon}</span>}
         <div className="min-w-0">
-          <h1 className="text-[22px] leading-tight font-semibold tracking-tight text-fg">{title}</h1>
+          <h1 className="text-[26px] leading-tight font-bold tracking-[-0.5px] text-fg">{title}</h1>
           {sub && <p className="mt-0.5 text-[13px] text-muted">{sub}</p>}
         </div>
       </div>

@@ -1,11 +1,11 @@
 /* Overview: what the virtual manager did for the business — KPIs, activity, outcomes, and one-click demo actions. */
+import { CountUp } from '@/components/effects';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowRight, Bot, CalendarCheck, Clock3, ListChecks, MessageSquareText, MessagesSquare, Phone, PhoneCall, PlayCircle, QrCode, Sparkles,
 } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { useUi } from '@/store/ui';
-import { switchMode } from '@/store/actions';
 import { useI18n } from '@/i18n';
 import { useLabels, useSchedCtx } from '@/hooks';
 import { navigate } from '@/lib/router';
@@ -37,7 +37,7 @@ function Kpi({ icon, label, value, sub, tone = 'gray' }: { icon: ReactNode; labe
         <span className={cn('grid size-8 place-items-center rounded-lg [&_svg]:size-4', ring[tone])}>{icon}</span>
         <span className="text-[12.5px] font-medium text-muted">{label}</span>
       </div>
-      <div className="mt-3 text-[28px] leading-none font-semibold tracking-tight text-fg">{value}</div>
+      <div className="mt-3 text-[28px] leading-none font-bold tracking-tight text-fg tnum">{/^\d+%?$/.test(value) ? <CountUp value={parseInt(value, 10)} suffix={value.endsWith('%') ? '%' : ''} /> : value}</div>
       {sub && <div className="mt-1.5 truncate text-xs text-muted">{sub}</div>}
     </Card>
   );
@@ -184,7 +184,6 @@ export function Overview() {
   }, [calls, messages, appointments, tasks]);
 
   const openPhone = (tab: 'call' | 'chat' | 'demo') => {
-    if (tab === 'demo' && mode !== 'demo') switchMode('demo');
     setPhoneTab(tab);
     setPhoneOpen(true);
   };
@@ -211,7 +210,7 @@ export function Overview() {
         <div className="relative grid gap-2.5 @2xl:grid-cols-2 @5xl:grid-cols-4">
           <TryTile icon={<PhoneCall />} accent="bg-gradient-to-br from-emerald-400 to-teal-600" title={t('ov.try.call')} text={t('ov.try.callText')} onClick={() => openPhone('call')} />
           <TryTile icon={<MessageSquareText />} accent="bg-gradient-to-br from-violet-400 to-indigo-600" title={t('ov.try.chat')} text={t('ov.try.chatText')} onClick={() => openPhone('chat')} />
-          <TryTile icon={<PlayCircle />} accent="bg-gradient-to-br from-amber-400 to-orange-500" title={t('ov.try.scenario')} text={t('ov.try.scenarioText')} onClick={() => openPhone('demo')} />
+          {mode === 'demo' && <TryTile icon={<PlayCircle />} accent="bg-gradient-to-br from-amber-400 to-orange-500" title={t('ov.try.scenario')} text={t('ov.try.scenarioText')} onClick={() => openPhone('demo')} />}
           <TryTile icon={<QrCode />} accent="bg-gradient-to-br from-sky-400 to-blue-600" title={t('ov.try.qr')} text={t('ov.try.qrText')} onClick={() => setQrOpen(true)} />
         </div>
       </section>

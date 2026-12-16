@@ -1,6 +1,8 @@
 /* Phone mockup and the small pieces shared by the call, chat and scenario screens. */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { BatteryFull, SignalHigh, Wifi } from 'lucide-react';
+import { BatteryFull, Phone, SignalHigh, Wifi } from 'lucide-react';
+import { motion } from 'motion/react';
+import { useCaller } from '@/sim/caller';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/i18n';
 import { translateSystem } from '@/i18n/system';
@@ -12,12 +14,12 @@ import type { Message } from '@/types';
 export function PhoneFrame({ children, bare, className }: { children: ReactNode; bare?: boolean; className?: string }) {
   if (bare) return <div className={cn('relative flex h-full min-h-0 flex-col overflow-hidden bg-surface', className)}>{children}</div>;
   return (
-    <div className={cn('relative mx-auto flex h-full max-h-[760px] w-full max-w-[352px] flex-col rounded-[2.75rem] bg-zinc-900 p-[10px] shadow-[0_30px_60px_-20px_rgb(15_23_42/0.45)] ring-1 ring-black/20 dark:bg-zinc-800 dark:ring-white/10', className)}>
+    <div data-tilt="2.5" className={cn('vm-phone-frame vm-tilt relative mx-auto flex h-full max-h-[760px] w-full max-w-[352px] flex-col rounded-[2.75rem] p-[9px]', className)}>
       {/* side buttons */}
-      <span className="absolute top-28 -left-[3px] h-10 w-[3px] rounded-l bg-zinc-700" />
-      <span className="absolute top-44 -left-[3px] h-14 w-[3px] rounded-l bg-zinc-700" />
-      <span className="absolute top-36 -right-[3px] h-16 w-[3px] rounded-r bg-zinc-700" />
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[2.2rem] bg-surface">
+      <span className="absolute top-28 -left-[3px] h-10 w-[3px] rounded-l bg-[#b8955a]" />
+      <span className="absolute top-44 -left-[3px] h-14 w-[3px] rounded-l bg-[#b8955a]" />
+      <span className="absolute top-36 -right-[3px] h-16 w-[3px] rounded-r bg-[#b8955a]" />
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[2.25rem] bg-surface ring-[3px] ring-black/85">
         <StatusBar />
         {children}
       </div>
@@ -31,9 +33,25 @@ function StatusBar() {
   return (
     <div className="relative flex h-10 shrink-0 items-center justify-between px-6 pt-1 text-[12.5px] font-semibold text-fg tnum">
       <span>{fmt.clock(new Date(now).toISOString())}</span>
-      <span className="absolute top-2 left-1/2 h-[22px] w-[86px] -translate-x-1/2 rounded-full bg-zinc-900 dark:bg-black" />
+      <Island />
       <span className="flex items-center gap-1 [&_svg]:size-[15px]"><SignalHigh /><Wifi /><BatteryFull /></span>
     </div>
+  );
+}
+
+/** Dynamic Island: grows during a call and shows a green timer. */
+function Island() {
+  const view = useCaller(s => s.view);
+  const startedAt = useCaller(s => s.startedAt);
+  const active = view !== 'idle' && view !== 'ended';
+  return (
+    <span className={cn('absolute top-2 left-1/2 flex h-[24px] -translate-x-1/2 items-center justify-between rounded-full bg-black px-2.5 transition-[width] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]',
+      active ? 'w-[150px]' : 'w-[88px]')}>
+      {active && <>
+        <span className="flex items-center gap-1 text-emerald-400 [&_svg]:size-3"><Phone /></span>
+        <Timer start={startedAt} className="font-mono text-[11px] text-emerald-400" />
+      </>}
+    </span>
   );
 }
 
@@ -96,22 +114,29 @@ export function useAutoScroll<T extends HTMLElement>(dep: unknown) {
 }
 
 /** Messenger-style bubble. `mine` = the customer side (right). */
-export function Bubble({ m, mine, who }: { m: Message; mine: boolean; who?: string }) {
+/** A message bubble. `reveal` shows the words one by one (live captions). */
+export function Bubble({ m, mine, who, reveal }: { m: Message; mine: boolean; who?: string; reveal?: boolean }) {
   const { lang } = useI18n();
   if (m.speaker === 'system') {
-    return <div className="mx-auto my-1 max-w-[90%] rounded-full bg-surface-3 px-3 py-1 text-center text-[11px] leading-snug text-muted">{translateSystem(lang, m.text)}</div>;
+    return <div className="mx-auto my-1 max-w-[90%] rounded-full border border-dashed border-line-strong px-3 py-1 text-center text-[11px] leading-snug text-muted">{translateSystem(lang, m.text)}</div>;
   }
   return (
-    <div className={cn('flex flex-col', mine ? 'items-end' : 'items-start')}>
-      {who && <span className={cn('mb-0.5 px-1 text-[10.5px] font-medium', m.speaker === 'admin' ? 'text-sky-600 dark:text-sky-400' : 'text-violet-600 dark:text-violet-400')}>{who}</span>}
+    <motion.div
+      initial={{ opacity: 0, y: 8, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ type: 'spring', bounce: 0.35, duration: 0.4 }}
+      className={cn('flex flex-col', mine ? 'items-end' : 'items-start')}
+    >
+      {who && <span className={cn('mb-0.5 px-1 text-[10.5px] font-medium', m.speaker === 'admin' ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-600 dark:text-indigo-300')}>{who}</span>}
       <div
         className={cn(
-          'max-w-[84%] rounded-2xl px-3 py-2 text-[13px] leading-snug break-words whitespace-pre-wrap',
-          mine ? 'rounded-br-md bg-teal-600 text-white' : m.speaker === 'admin' ? 'rounded-bl-md bg-sky-500/12 text-fg' : 'rounded-bl-md bg-surface-3 text-fg',
+          'max-w-[84%] rounded-[18px] px-3 py-2 text-[13px] leading-snug break-words whitespace-pre-wrap',
+          mine ? 'rounded-br-md bg-gradient-to-br from-orange-300 to-[#f39a6b] text-brand-fg shadow-sm'
+            : m.speaker === 'admin' ? 'rounded-bl-md bg-mint/15 text-fg' : 'rounded-bl-md bg-indigo/14 text-fg',
         )}
       >
-        {m.text}
+        {reveal ? m.text.split(/(\s+)/).map((w, i) => <span key={i} className="vm-word" style={{ animationDelay: `${i * 45}ms` }}>{w}</span>) : m.text}
       </div>
-    </div>
+    </motion.div>
   );
 }

@@ -1,6 +1,6 @@
 /* Business data editor: profile and hours, resources, services, knowledge base. Saving rebuilds the AI prompt. */
 import { useEffect, useState } from 'react';
-import { Archive, BookOpen, Building2, Clock, Plus, RotateCcw, Tags, Trash2, Users, Wrench } from 'lucide-react';
+import { Archive, BookOpen, Building2, ChevronDown, Clock, Plus, RotateCcw, Tags, Trash2, Users, Wrench } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { archiveBusiness, deleteBusiness, resetBusinessData } from '@/store/actions';
 import { useI18n } from '@/i18n';
@@ -12,6 +12,7 @@ import { Badge, Button, Card, CardHeader, Field, Input, Modal, PageHead, Segment
 import type { Hours } from '@/types';
 import { DataSaveBar, HistoryButton, update, type Draft } from './dataTools';
 import { OpenQuestions } from './OpenQuestions';
+import { SearchInput } from './common';
 
 type Tab = 'profile' | 'resources' | 'services' | 'faq';
 // Wording of this business on the desk and in the AI data (resource_field stays: the tools use it).
@@ -52,6 +53,8 @@ export function BusinessData() {
   const [tab, setTab] = useState<Tab>('profile');
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirm, setConfirm] = useState<'archive' | 'delete' | null>(null);
+  const [faqQ, setFaqQ] = useState('');
+  const [faqOpen, setFaqOpen] = useState<number | null>(null);
   const d: Draft = draft || { config, schedule };
   const c = d.config, s = d.schedule;
   const specialities = [...new Set(s.doctors.map(x => x.speciality).filter(Boolean))];
@@ -233,19 +236,37 @@ export function BusinessData() {
       {tab === 'faq' && (
         <Card>
           <CardHeader icon={<BookOpen />} title={t('data.faq')} sub={t('data.faq.count', { n: c.knowledge_base.faq.length })} right={
-            <Button size="sm" onClick={() => update(x => { x.config.knowledge_base.faq.push({ q: '', a: '' }); })}><Plus />{t('data.add')}</Button>
+            <Button size="sm" onClick={() => { update(x => { x.config.knowledge_base.faq.push({ q: '', a: '' }); }); setFaqOpen(c.knowledge_base.faq.length); setFaqQ(''); }}><Plus />{t('data.add')}</Button>
           } />
-          <div className="grid gap-3 border-t border-line p-4 @4xl:grid-cols-2">
-            {c.knowledge_base.faq.map((f, i) => (
-              <div key={i} className="grid gap-2 rounded-xl border border-line bg-surface-2 p-3">
-                <div className="flex items-center gap-2">
-                  <Input value={f.q} placeholder={t('data.q')} onChange={e => update(x => { x.config.knowledge_base.faq[i].q = e.target.value; })} className="h-8 font-medium" />
-                  <Button variant="ghost" size="icon-sm" className="text-rose-600" aria-label={t('data.remove')} title={t('data.remove')}
-                    onClick={() => update(x => { x.config.knowledge_base.faq.splice(i, 1); })}><Trash2 /></Button>
-                </div>
-                <Textarea value={f.a} placeholder={t('data.a')} rows={3} onChange={e => update(x => { x.config.knowledge_base.faq[i].a = e.target.value; })} className="bg-surface text-[12.5px]" />
-              </div>
-            ))}
+          <div className="border-t border-line px-4 pt-3"><SearchInput value={faqQ} onChange={setFaqQ} placeholder={t('data.faq.search')} /></div>
+          <div className="grid gap-2 p-4">
+            {c.knowledge_base.faq.map((f, i) => ({ f, i }))
+              .filter(({ f }) => !faqQ.trim() || `${f.q} ${f.a}`.toLowerCase().includes(faqQ.trim().toLowerCase()))
+              .map(({ f, i }) => {
+                const open = faqOpen === i || !f.q;
+                return (
+                  <div key={i} className={cn('rounded-xl border bg-surface-2 transition-colors', open ? 'border-peach/50' : 'border-line')}>
+                    <button type="button" onClick={() => setFaqOpen(open ? null : i)} aria-expanded={open}
+                      className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[13.5px] font-medium text-fg">
+                      <span className="min-w-0 flex-1 truncate">{f.q || <span className="text-muted italic">{t('data.q')}</span>}</span>
+                      <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform duration-300', open && 'rotate-180')} />
+                    </button>
+                    <div className="grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ gridTemplateRows: open ? '1fr' : '0fr' }}>
+                      <div className="min-h-0 overflow-hidden">
+                        <div className="grid gap-2 px-3 pb-3">
+                          <div className="flex items-center gap-2">
+                            <Input value={f.q} placeholder={t('data.q')} onChange={e => update(x => { x.config.knowledge_base.faq[i].q = e.target.value; })} className="h-8 font-medium" />
+                            <Button variant="ghost" size="icon-sm" className="text-rose-600" aria-label={t('data.remove')} title={t('data.remove')}
+                              onClick={() => { update(x => { x.config.knowledge_base.faq.splice(i, 1); }); setFaqOpen(null); }}><Trash2 /></Button>
+                          </div>
+                          <Textarea value={f.a} placeholder={t('data.a')} rows={3} onChange={e => update(x => { x.config.knowledge_base.faq[i].a = e.target.value; })} className="bg-surface text-[12.5px]" />
+                        </div>
+                      </div>
+                    </div>
+                    {!open && f.a && <p className="-mt-1 truncate px-3 pb-2.5 text-[12px] text-muted">{f.a}</p>}
+                  </div>
+                );
+              })}
           </div>
         </Card>
       )}

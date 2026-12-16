@@ -38,7 +38,7 @@ export function ChatScreen({ standalone }: { standalone?: boolean }) {
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Header */}
       <div className="flex items-center gap-2.5 border-b border-line px-4 py-2.5">
-        <BizIcon id={business.id} icon={business.icon} size={34} className="rounded-full" />
+        <BizIcon id={business.id} icon={business.icon} image={business.app_icon} size={34} className="rounded-full" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13.5px] font-semibold text-fg">{config.clinic.name}</div>
           <div className={cn('flex items-center gap-1 truncate text-[11px]', ended ? 'text-muted' : 'text-emerald-600 dark:text-emerald-400')}>
@@ -63,7 +63,7 @@ export function ChatScreen({ standalone }: { standalone?: boolean }) {
             {chat.messages.map((m, i) => (
               <Bubble key={m.id ?? i} m={m} mine={m.speaker === 'caller'} who={m.speaker === 'ai' ? t('chat.who.ai') : m.speaker === 'admin' ? t('chat.who.admin') : undefined} />
             ))}
-            {waiting && <div className="w-fit rounded-2xl rounded-bl-md bg-surface-3 px-3 py-2.5 text-muted"><Dots /></div>}
+            {waiting && <div className="w-fit rounded-[18px] rounded-bl-md bg-indigo/14 px-3 py-2.5 text-muted"><Dots /></div>}
           </div>
         )}
       </div>

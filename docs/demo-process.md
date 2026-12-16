@@ -425,8 +425,8 @@ screen in the center and the client phone (call, chat, demo scenarios) on the ri
   `docs/crm-demo-local/businesses/<id>/`. These files stay the single source, because the backend also reads them.
   The desk has its own `index.json` (Russian labels, icons) and `replay.json` (demo scenarios).
 - Settings: `docs/desk/config.js` (the same keys as the old `config.js`). You can change it without a new build.
-- Modes: Live (real data, calls and chats) and Demo (scripted scenarios in the browser, no backend). Use the switch in the
-  top bar or the link parameter `?mode=demo`.
+- Modes: Live (real data, calls and chats) and Demo (scripted scenarios in the browser, no backend). The desk has no
+  switch for the mode. To open Demo, use the link parameter `?mode=demo`. In Demo, the top bar shows a "Demo" badge.
 - When the desk opens in Live, it connects the Vapi phone line to its business. It also registers the administrator
   softphone, as the old page does. Keep only one desk open in Live. Open a second desk with `?mode=demo`.
 
@@ -610,3 +610,29 @@ text that the version made (**Prompt** → phone or chat).
 
 Backend: the admin action `history { business }` returns the versions with `prompt_phone`, `prompt_chat` and `differs`
 (users of the business). `restore` stays owner only. Migration: `20261218000000_prompt_history.sql`.
+
+### 10.14 Booking from the schedule
+
+On the Schedule, a free time shows a green box when the pointer is on it. A click opens a short form (name, phone,
+service). The desk makes the booking only with **Save**.
+
+- Live: the admin action `booking-create { business, service_id, start, doctor_id, name, phone }` (administrator or
+  owner). It uses the same slot checks as the AI (`bookSlot`). A busy time gives HTTP 409 with the nearest free times.
+  The booking gets the status "filled", and the "booked" notification is sent if it is on.
+- Demo: the booking is made in the browser only.
+
+### 10.15 AI summary of conversations
+
+The owner selects conversations on the Conversations page and clicks **AI summary** (maximum 30). The backend makes
+one LLM call for each conversation (2 or 3 sentences in the language of the conversation, no phone number) and keeps
+the result. The summary shows in the open row of the conversation.
+
+Backend: the `quality` function, actions `summarize { business, call_ids }` and `summaries { business }` (owner).
+Table `call_summaries`, migration `20261219000000_call_summaries.sql`.
+
+### 10.16 Mascot and app icon
+
+A business in `desk/public/data/businesses/index.json` can have two optional pictures: `mascot` (looks over the top
+edge of the business card in the sidebar) and `app_icon` (the icon in the phone simulator and in the business list).
+Without them, the desk shows the usual business icon. Western Pure Breeds uses pictures from the design concept
+(`desk/public/img/westernpurebreeds/`). Replace them with real photos of the kennel before production.

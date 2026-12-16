@@ -14,7 +14,7 @@ import { label, reasonLabel } from '@/lib/labels';
 import { normalizeData } from '@/lib/schedule';
 import { clone, defaultSettings } from '@/lib/settings';
 import { currentView, navigate } from '@/lib/router';
-import type { AgentConfig, BusinessEntry, DataMode, Harness, HistoryVersion, Schedule, Settings } from '@/types';
+import type { AgentConfig, Appointment, BusinessEntry, DataMode, Harness, HistoryVersion, Schedule, Settings } from '@/types';
 
 const get = useApp.getState;
 const set = useApp.setState;
@@ -91,9 +91,7 @@ function preferredMode(): DataMode {
   const asked = new URLSearchParams(location.search).get('mode');
   if (asked === 'demo' && demoEnabled()) return 'demo';
   if (asked === 'live' && isLiveConfigured()) return 'live';
-  const saved = storage.read('vm.mode');
-  if (saved === 'demo' && demoEnabled()) return 'demo';
-  if (saved === 'live' && isLiveConfigured()) return 'live';
+  // The desk has no mode switch: without the link parameter it opens in the default mode (a saved mode is not used).
   const def = CFG.defaultMode === 'replay' ? 'demo' : CFG.defaultMode;
   if (def === 'demo' && demoEnabled()) return 'demo';
   return isLiveConfigured() ? 'live' : 'demo';
@@ -168,6 +166,19 @@ export async function setAppointmentStatus(id: string, status: string) {
     if (error) { toast.error(t('toast.cannotUpdateStatus', { e: error.message })); return; }
   }
   Store.upsertAppointment({ id, status });
+}
+
+/** A booking the administrator makes on the desk (Schedule → free slot → form → Save). */
+export async function createBooking(b: { service_id: string; doctor_id: string; start: string; end: string; name: string; phone: string }) {
+  if (get().mode === 'live') {
+    try {
+      const out = await callFn<{ appointment?: Appointment }>('admin', { action: 'booking-create', business: Live.biz(), ...b, start: b.start.slice(0, 16) });
+      if (out.appointment) Store.upsertAppointment(out.appointment);
+    } catch (e) { toast.error(t('book.new.failed', { e: (e as Error).message })); return false; }
+  } else {
+    Store.upsertAppointment({ id: `desk-${Date.now()}`, ...b, status: 'filled', created_at: new Date().toISOString() });
+  }
+  return true;
 }
 
 export async function setTaskStatus(id: string, status: string) {

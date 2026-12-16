@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { useUi } from '@/store/ui';
-import { chatReply, endChat, startScenario, stopScenario, switchMode, takeOver } from '@/store/actions';
+import { chatReply, endChat, startScenario, stopScenario, takeOver } from '@/store/actions';
 import { Live } from '@/live/engine';
 import { Replay, scenarioLabel } from '@/demo/replay';
 import { useI18n } from '@/i18n';
@@ -18,6 +18,7 @@ import { nearestSlots, serviceById, type SchedCtx } from '@/lib/schedule';
 import { cn } from '@/lib/cn';
 import { Avatar, Badge, Button, Card, CardHeader, Empty, LiveDot, PageHead, ProgressRing, Select, Tip, type Tone } from '@/components/ui';
 import { Dots, Timer, useAutoScroll } from '@/components/phone/parts';
+import { Waveform } from '@/components/effects';
 import { STATUS_TONE } from './Overview';
 import type { AgentConfig, Call, CallState, Message, ScriptStep } from '@/types';
 
@@ -30,22 +31,23 @@ const stepText = (s: ScriptStep, call: Call) =>
 export function Turn({ m, names }: { m: Message; names: Record<string, string> }) {
   const { fmt, lang } = useI18n();
   if (m.speaker === 'system') {
-    return <div className="flex justify-center py-0.5"><span className="max-w-[90%] rounded-full bg-surface-3 px-3 py-1 text-center text-[11.5px] leading-snug text-muted">{translateSystem(lang, m.text)}</span></div>;
+    return <div className="flex justify-center py-0.5"><span className="max-w-[90%] rounded-full border border-dashed border-line-strong px-3 py-1 text-center text-[11.5px] leading-snug text-muted">{translateSystem(lang, m.text)}</span></div>;
   }
-  const ours = m.speaker !== 'caller';
+  // Design: the customer on the right in peach; the AI (indigo) and the administrator (mint) on the left.
+  const ours = m.speaker === 'caller';
   return (
     <div className={cn('flex items-end gap-2', ours && 'flex-row-reverse')}>
       <Avatar
         text="" size={26} seed={m.speaker}
         icon={m.speaker === 'ai' ? <Bot /> : m.speaker === 'admin' ? <Headset /> : <UserRound />}
-        className={m.speaker === 'ai' ? 'from-violet-500 to-indigo-500' : m.speaker === 'admin' ? 'from-sky-400 to-blue-500' : 'from-zinc-400 to-zinc-500'}
+        className={m.speaker === 'ai' ? 'from-indigo-400 to-violet-500' : m.speaker === 'admin' ? 'from-emerald-400 to-teal-600' : 'from-orange-300 to-rose-400'}
       />
       <div className={cn('flex max-w-[80%] flex-col', ours ? 'items-end' : 'items-start')}>
         <span className="mb-0.5 px-1 text-[11px] text-muted">{names[m.speaker]} · {fmt.clock(m.created_at)}</span>
         <div className={cn('rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed break-words whitespace-pre-wrap text-fg',
-          m.speaker === 'caller' && 'rounded-bl-md bg-surface-3',
-          m.speaker === 'ai' && 'rounded-br-md bg-violet-500/10 ring-1 ring-violet-500/15',
-          m.speaker === 'admin' && 'rounded-br-md bg-sky-500/10 ring-1 ring-sky-500/15')}>
+          m.speaker === 'caller' && 'rounded-br-md bg-peach/20 ring-1 ring-peach/30',
+          m.speaker === 'ai' && 'rounded-bl-md bg-indigo/12 ring-1 ring-indigo/20',
+          m.speaker === 'admin' && 'rounded-bl-md bg-mint/12 ring-1 ring-mint/25')}>
           {m.text}
         </div>
       </div>
@@ -95,20 +97,25 @@ function EmptyLive() {
   const mode = useApp(s => s.mode);
   useApp(s => s.replay);
   const { setPhoneOpen, setPhoneTab } = useUi();
-  const open = (tab: 'call' | 'demo') => {
-    if (tab === 'demo' && mode !== 'demo') switchMode('demo');
+  const open = (tab: 'call' | 'chat') => {
     setPhoneTab(tab);
     setPhoneOpen(true);
   };
   return (
     <Card>
       <Empty
-        icon={<AudioLines />}
+        icon={(
+          <span className="relative grid size-full place-items-center">
+            <span className="vm-halo absolute inset-0 rounded-full bg-indigo/40" />
+            <span className="vm-halo absolute inset-0 rounded-full bg-peach/30 [animation-delay:.9s]" />
+            <span className="relative grid size-full place-items-center rounded-full vm-gradient text-white"><AudioLines /></span>
+          </span>
+        )}
         title={t('live.empty.title')}
         action={mode === 'live' ? (
           <>
             <Button variant="primary" onClick={() => open('call')}><Phone />{t('live.empty.call')}</Button>
-            <Button onClick={() => open('demo')}><PlayCircle />{t('live.empty.scenarios')}</Button>
+            <Button onClick={() => open('chat')}><MessageSquareText />{t('nav.webChat')}</Button>
           </>
         ) : undefined}
       >
@@ -221,16 +228,17 @@ export function LiveView() {
           <div className="min-w-0 flex-[1_1_15rem]">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="min-w-0 truncate text-[17px] font-semibold tracking-tight text-fg">{who}</span>
-              {st.fields.name && call.phone && <span className="text-[13px] whitespace-nowrap text-muted tnum">{call.phone}</span>}
+              {st.fields.name && call.phone && <span className="font-mono text-[13px] whitespace-nowrap text-muted">{call.phone}</span>}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               <Badge>{chat ? <MessageSquareText /> : <Phone />}{chat ? t('live.webChat') : t('live.phoneCall')}</Badge>
               <Badge tone={ended ? 'gray' : MODE_TONE[call.mode] || 'gray'} dot={!ended} pulse={!ended}>{modeText}</Badge>
-              <Badge><Timer start={call.started_at} end={call.ended_at} /></Badge>
               {appt && <Badge tone={STATUS_TONE[appt.status] || 'gray'}><CalendarClock />{L('booking')}: {statusLabel(cfg, appt.status, lang)}</Badge>}
               <Badge tone="violet" title={t('asst.mode')}>{t(`opmode.${settings.operation_mode}` as 'opmode.copilot')} · {t(`avail.${settings.admin_availability}` as 'avail.busy')}</Badge>
             </div>
           </div>
+          {!chat && <Waveform level={ended ? 0.05 : call.mode === 'ai' || call.mode === 'admin' ? 0.55 : 0.25} color={call.mode === 'admin' ? '#34d399' : '#818cf8'} bars={34} className="hidden h-11 w-44 @3xl:block" />}
+          <Timer start={call.started_at} end={call.ended_at} className="font-mono text-[24px] leading-none font-medium text-fg" />
           <div className="flex flex-wrap items-center gap-2">
             {replayRunning && (
               <Button variant="outline" size="sm" onClick={stopScenario}><Square className="fill-current" />{t('phone.demo.stop')}</Button>
@@ -266,12 +274,12 @@ export function LiveView() {
           <ol className="flex flex-wrap items-center gap-y-1.5" aria-label={t('live.funnel')}>
             {stages.map((s, i) => (
               <li key={s.id} className="flex items-center gap-1">
-                {i > 0 && <span className={cn('mx-0.5 h-px w-4', s.state === 'todo' ? 'bg-line-strong' : 'bg-teal-500/60')} />}
+                {i > 0 && <span className={cn('mx-0.5 h-px w-4', s.state === 'todo' ? 'bg-line-strong' : 'bg-mint/60')} />}
                 <span className={cn('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
-                  s.state === 'current' && 'bg-teal-600 text-white shadow-sm',
-                  s.state === 'done' && 'bg-teal-500/12 text-teal-700 dark:text-teal-300',
+                  s.state === 'current' && 'bg-peach text-brand-fg shadow-[var(--glow-peach)]',
+                  s.state === 'done' && 'bg-mint/12 text-emerald-700 dark:text-emerald-300',
                   s.state === 'todo' && 'bg-surface-2 text-muted ring-1 ring-line')}>
-                  {s.state === 'done' ? <Check className="size-3.5" /> : s.state === 'current' ? <span className="size-1.5 animate-pulse rounded-full bg-white" /> : <span className="size-1.5 rounded-full bg-current opacity-50" />}
+                  {s.state === 'done' ? <Check className="size-3.5" /> : s.state === 'current' ? <span className="relative flex size-1.5"><span className="vm-ping absolute inset-0 rounded-full bg-brand-fg/60" /><span className="relative size-1.5 rounded-full bg-brand-fg" /></span> : <span className="size-1.5 rounded-full bg-current opacity-50" />}
                   {td(s.label)}
                 </span>
               </li>
@@ -293,7 +301,7 @@ export function LiveView() {
               <div className="flex flex-col gap-3">
                 <AnimatePresence initial={false}>
                   {msgs.map((m, i) => (
-                    <motion.div key={m.id ?? `${i}-${m.created_at}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
+                    <motion.div key={m.id ?? `${i}-${m.created_at}`} initial={{ opacity: 0, y: 10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', bounce: 0.35, duration: 0.45 }}>
                       <Turn m={m} names={names} />
                     </motion.div>
                   ))}
@@ -350,7 +358,7 @@ export function LiveView() {
                 return (
                   <div key={f.id} className="grid grid-cols-[18px_minmax(0,0.9fr)_minmax(0,1.1fr)] items-start gap-2 px-4 py-2">
                     <span className={cn('mt-0.5 grid size-[18px] place-items-center rounded-full',
-                      v ? 'bg-emerald-500 text-white' : f.required ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : 'bg-surface-3 text-muted')}>
+                      v ? 'bg-mint text-white' : f.required ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : 'bg-surface-3 text-muted')}>
                       {v ? <Check className="size-3" strokeWidth={3} /> : <span className="text-[10px] font-bold">{f.required ? '!' : '–'}</span>}
                     </span>
                     <dt className="text-[12.5px] leading-snug break-words text-muted">{td(f.label)}</dt>
@@ -373,14 +381,14 @@ export function LiveView() {
             <CardHeader icon={<Lightbulb />} title={t('live.suggestions')} right={<Badge tone="violet"><Bot />{t('live.aiAssist')}</Badge>} />
             <div className="grid gap-2 border-t border-line p-3">
               {sg.warn && (
-                <div className="rounded-xl bg-rose-500/8 p-3 ring-1 ring-rose-500/15">
+                <div className="rounded-xl bg-coral/10 p-3 ring-1 ring-coral/25">
                   <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-rose-700 uppercase dark:text-rose-300"><TriangleAlert className="size-3.5" />{t('live.sg.handoff')}</div>
                   <div className="text-[13px] leading-relaxed text-fg">{reasonLabel(cfg, sg.warn)}</div>
                 </div>
               )}
               {sg.next && (
-                <div className="rounded-xl bg-violet-500/8 p-3 ring-1 ring-violet-500/15">
-                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-violet-700 uppercase dark:text-violet-300"><Lightbulb className="size-3.5" />{t('live.sg.next')}</div>
+                <div className="rounded-xl bg-indigo/10 p-3 ring-1 ring-indigo/25">
+                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-indigo-700 uppercase dark:text-indigo-300"><Lightbulb className="size-3.5" />{t('live.sg.next')}</div>
                   <div className="text-[13px] leading-relaxed text-fg">{sg.next}</div>
                 </div>
               )}
@@ -397,8 +405,8 @@ export function LiveView() {
                 </div>
               )}
               {sg.kb && (
-                <div className="rounded-xl bg-surface-2 p-3 ring-1 ring-line">
-                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase"><BookOpen className="size-3.5" />{t('live.sg.kb')}</div>
+                <div className="rounded-xl bg-mint/10 p-3 ring-1 ring-mint/25">
+                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-emerald-700 uppercase dark:text-emerald-300"><BookOpen className="size-3.5" />{t('live.sg.kb')}</div>
                   <div className="text-[13px] leading-relaxed text-fg">{sg.kb}</div>
                 </div>
               )}

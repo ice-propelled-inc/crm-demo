@@ -1,18 +1,15 @@
-import type { ReactNode } from 'react';
-import { Menu, Moon, PlayCircle, Radio, RefreshCw, Smartphone, Sun, Headset } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Command, Menu, Moon, PhoneCall, PlayCircle, RefreshCw, Sun, Headset } from 'lucide-react';
+import { fmtDuration } from '@/lib/time';
+import { navigate } from '@/lib/router';
 import { useApp } from '@/store/app';
 import { useUi } from '@/store/ui';
-import { saveSettings, switchMode } from '@/store/actions';
 import { Live } from '@/live/engine';
 import { useI18n } from '@/i18n';
-import { usePhoneOpen, useRole } from '@/hooks';
-import { demoEnabled, isLiveConfigured } from '@/config';
 import { cn } from '@/lib/cn';
 import { UserMenu } from '@/components/layout/Login';
-import { Badge, Button, Segmented, Tip, type Tone } from '@/components/ui';
-import type { DataMode, OperationMode, StatusBadge } from '@/types';
-
-const OPMODES: OperationMode[] = ['copilot', 'overflow', 'autonomous'];
+import { Badge, Button, Tip, type Tone } from '@/components/ui';
+import type { StatusBadge } from '@/types';
 
 function StatusChip({ s, onClick, hint, grow }: { s: StatusBadge; onClick?: () => void; hint?: string; grow?: boolean }) {
   const { t } = useI18n();
@@ -34,21 +31,32 @@ function StatusChip({ s, onClick, hint, grow }: { s: StatusBadge; onClick?: () =
   );
 }
 
+/** "On call · 00:48" while a conversation is in progress; a click opens it on the Live page. */
+function OnCallChip() {
+  const { t } = useI18n();
+  const call = useApp(s => Object.values(s.calls).filter(c => c.status !== 'ended').sort((a, b) => b.started_at.localeCompare(a.started_at))[0]);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!call) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [call]);
+  if (!call) return null;
+  return (
+    <button type="button" onClick={() => { useApp.setState({ activeCallId: call.id }); navigate('live'); }} className="flex shrink-0 rounded-full">
+      <Badge tone="green" dot className="h-6 cursor-pointer hover:brightness-95"><PhoneCall />{t('topbar.onCall')} · <span className="font-mono">{fmtDuration(Math.max(0, now - Date.parse(call.started_at)))}</span></Badge>
+    </button>
+  );
+}
+
 export function Topbar({ onMenu }: { onMenu: () => void }) {
   const { t } = useI18n();
   const mode = useApp(s => s.mode);
   const liveStatus = useApp(s => s.liveStatus);
   const lineStatus = useApp(s => s.lineStatus);
   const softphone = useApp(s => s.softphone);
-  const settings = useApp(s => s.settings);
-  const { lang, setLang, theme, setTheme, setPhoneOpen } = useUi();
-  const phoneOpen = usePhoneOpen();
-  const owner = useRole() === 'owner';
+  const { lang, setLang, theme, setTheme } = useUi();
 
-  const modes: { value: DataMode; label: string; icon: ReactNode; title: string; disabled?: boolean }[] = [
-    { value: 'live', label: t('mode.live'), icon: <Radio />, title: isLiveConfigured() ? t('mode.live.hint') : t('mode.live.notConfigured'), disabled: !isLiveConfigured() },
-    { value: 'demo', label: t('mode.demo'), icon: <PlayCircle />, title: t('mode.demo.hint'), disabled: !demoEnabled() },
-  ];
   const sp: Record<string, StatusBadge | null> = {
     off: null,
     connecting: { text: 'softphone.connecting', tone: 'amber' },
@@ -57,13 +65,14 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
   };
 
   return (
-    <header className="@container sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-bg/80 px-3 backdrop-blur-xl sm:px-4" style={{ top: 'env(safe-area-inset-top, 0px)' }}>
+    <header className="@container vm-glass sticky top-0 z-30 mx-2 mt-2 flex h-14 shrink-0 items-center gap-2 rounded-[20px] border border-line px-3 shadow-card sm:px-4" style={{ top: 'env(safe-area-inset-top, 0px)' }}>
       <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenu} aria-label={t('nav.menu')}><Menu /></Button>
 
-      <Segmented<DataMode> value={mode} onChange={m => switchMode(m)} options={modes} className="shrink-0" />
+      {mode === 'demo' && <Tip content={t('mode.demo.hint')} side="bottom"><span className="shrink-0"><Badge tone="violet" className="h-6"><PlayCircle />{t('mode.demo')}</Badge></span></Tip>}
 
       {/* Status chips take the free space and shrink (truncate) instead of sliding under the controls on the right. */}
       <div className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-hidden @xl:flex">
+        <OnCallChip />
         {liveStatus && <StatusChip s={liveStatus} />}
         {mode === 'live' && lineStatus && <StatusChip s={lineStatus} onClick={() => Live.syncPhoneLine()} hint={t('line.resync')} grow />}
         {mode === 'live' && sp[softphone] && (
@@ -75,21 +84,12 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
 
       <div className="flex-1 @xl:hidden" />
 
-      {settings && (
-        <label className="hidden shrink-0 items-center gap-2 @lg:flex">
-          <span className="hidden text-xs font-medium whitespace-nowrap text-muted @3xl:inline">{t('asst.mode')}</span>
-          <select
-            value={settings.operation_mode}
-            onChange={e => saveSettings({ operation_mode: e.target.value as OperationMode })}
-            disabled={!owner}
-            aria-label={t('asst.mode')}
-            title={t('asst.mode')}
-            className="h-8 cursor-pointer rounded-lg border border-line bg-surface px-2 text-[13px] font-medium text-fg shadow-card outline-none focus:ring-2 focus:ring-teal-500/30"
-          >
-            {OPMODES.map(m => <option key={m} value={m}>{t(`opmode.${m}` as 'opmode.copilot')}</option>)}
-          </select>
-        </label>
-      )}
+      <Tip content={t('cmdk.hint')} side="bottom">
+        <button type="button" onClick={() => useUi.setState({ cmdkOpen: true })} aria-label={t('cmdk.title')}
+          className="hidden h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface/60 px-2.5 text-xs font-medium text-muted transition hover:text-fg md:flex [&_svg]:size-3.5">
+          <Command />K
+        </button>
+      </Tip>
 
       <UserMenu />
 
@@ -99,20 +99,8 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         </Button>
       </Tip>
       <Tip content={t('theme.toggle')} side="bottom">
-        <Button variant="ghost" size="icon" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={t('theme.toggle')}>
+        <Button variant="ghost" size="icon" onClick={e => setTheme(theme === 'dark' ? 'light' : 'dark', { x: e.clientX, y: e.clientY })} aria-label={t('theme.toggle')}>
           {theme === 'dark' ? <Sun /> : <Moon />}
-        </Button>
-      </Tip>
-      <Tip content={phoneOpen ? t('nav.collapse') : t('nav.expand')} side="bottom">
-        <Button
-          variant={phoneOpen ? 'soft' : 'ghost'}
-          size="icon"
-          onClick={() => setPhoneOpen(!phoneOpen)}
-          aria-label={phoneOpen ? t('nav.collapse') : t('nav.expand')}
-          aria-pressed={phoneOpen}
-          className={cn(phoneOpen && 'text-teal-700 dark:text-teal-300')}
-        >
-          <Smartphone />
         </Button>
       </Tip>
     </header>

@@ -1,6 +1,6 @@
 # Desk how-to: administrator and owner
 
-Desk: https://ice-propelled-inc.github.io/crm-demo/desk/. Use **Live** mode. **Demo** mode shows sample data only.
+Desk: https://ice-propelled-inc.github.io/crm-demo/desk/. The desk opens in **Live** mode. **Demo** mode (sample data only) opens with the link parameter `?mode=demo`.
 
 ## Roles
 
@@ -56,7 +56,17 @@ and you can join later.
 
 ### Look at the schedule
 
-Open **Schedule** to see the appointments of each day.
+Open **Schedule** to see the appointments of each day. Click a booking to see its details.
+
+### Make a booking
+
+1. Open **Schedule** and select the day.
+2. Move the pointer over a free time. A green box "New · time" shows.
+3. Click the box. A short form opens.
+4. Type the name and the phone number. Select the service.
+5. Click **Save**. The desk makes the booking only when you click **Save**.
+
+If the time is not free, the desk shows an error and does not make the booking.
 
 ### Read the prompt history
 
@@ -120,6 +130,15 @@ The system keeps the 10 newest versions.
 2. Select a maximum of 30 conversations, or click **Select shown**.
 3. Click **Score quality**. Each conversation has a model cost.
 4. Read the summary and the table. Click the arrow button on a row to see the quotes.
+
+### AI summary
+
+1. Open **Conversations**.
+2. Select a maximum of 30 conversations, or click **Select shown**.
+3. Click **AI summary**. Each conversation has a model cost.
+4. Click the arrow button on a row. The summary is above the recordings and the transcript.
+
+A new summary replaces the old summary of the same conversation.
 
 The expected reply delay is in **AI assistant → Agent harness** (default: 1500 ms). Only a platform administrator
 can change it.

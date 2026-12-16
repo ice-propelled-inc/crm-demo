@@ -28,9 +28,15 @@ interface UiState {
   sheetOpen: boolean;
   phoneTab: PhoneTab;
   qrOpen: boolean;
+  /** Command palette (Ctrl+K). */
+  cmdkOpen: boolean;
+  /** Open the schedule at a new booking (user setting, on by default). */
+  autoOpenBooking: boolean;
   pinRequest: { resolve: (pin: string | null) => void } | null;
   setLang: (l: Lang) => void;
-  setTheme: (t: Theme) => void;
+  /** Change the theme; with a point, the new theme grows as a circle from it. */
+  setTheme: (t: Theme, from?: { x: number; y: number }) => void;
+  setAutoOpenBooking: (v: boolean) => void;
   /** Show or hide the phone in the form the current width uses. */
   setPhoneOpen: (v: boolean) => void;
   setPhoneTab: (t: PhoneTab) => void;
@@ -44,13 +50,24 @@ export const useUi = create<UiState>()(set => ({
   sheetOpen: false,
   phoneTab: 'call',
   qrOpen: false,
+  cmdkOpen: false,
+  autoOpenBooking: read('vm.autoOpenBooking') !== '0',
   pinRequest: null,
   setLang: lang => { write('vm.lang', lang); document.documentElement.lang = lang; set({ lang }); },
-  setTheme: theme => {
+  setTheme: (theme, from) => {
     write('vm.theme', theme);
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    set({ theme });
+    const apply = () => { document.documentElement.classList.toggle('dark', theme === 'dark'); set({ theme }); };
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
+    if (!from || !doc.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(); return; }
+    const r = Math.hypot(Math.max(from.x, innerWidth - from.x), Math.max(from.y, innerHeight - from.y));
+    doc.startViewTransition(apply).ready.then(() => {
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${from.x}px ${from.y}px)`, `circle(${r}px at ${from.x}px ${from.y}px)`] },
+        { duration: 550, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' },
+      );
+    }).catch(() => { /* transition skipped */ });
   },
+  setAutoOpenBooking: v => { write('vm.autoOpenBooking', v ? '1' : '0'); set({ autoOpenBooking: v }); },
   setPhoneOpen: open => {
     if (!isWide()) { set({ sheetOpen: open }); return; }
     write('vm.phoneOpen', open ? '1' : '0');

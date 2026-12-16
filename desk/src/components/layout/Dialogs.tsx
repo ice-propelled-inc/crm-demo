@@ -85,7 +85,7 @@ export function QrDialog() {
             { value: 'chat', label: t('phone.tab.chat'), icon: <MessageSquareText /> },
           ]}
         />
-        <div className="mx-auto grid w-full max-w-[260px] place-items-center rounded-2xl border border-line bg-white p-3 shadow-card">
+        <div className="mx-auto grid w-full max-w-[260px] place-items-center rounded-2xl border border-peach/40 bg-white p-3 shadow-[0_0_0_6px_color-mix(in_oklab,var(--peach)_12%,transparent),0_18px_50px_-10px_var(--peach)]">
           {svg
             ? <div className="aspect-square w-full [&>svg]:h-full [&>svg]:w-full" role="img" aria-label={`QR · ${name || ''}`} dangerouslySetInnerHTML={{ __html: svg }} />
             : <div className="aspect-square w-full vm-skeleton rounded-xl" />}

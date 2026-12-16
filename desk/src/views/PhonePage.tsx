@@ -28,7 +28,7 @@ export function PhonePage() {
   return (
     <div className="flex h-dvh flex-col bg-bg">
       <header className="flex items-center gap-2.5 border-b border-line bg-surface px-3 pb-2" style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 0.5rem)' }}>
-        <BizIcon id={business.id} icon={business.icon} size={32} className="rounded-[10px]" />
+        <BizIcon id={business.id} icon={business.icon} image={business.app_icon} size={32} className="rounded-[10px]" />
         <select
           value={business.id}
           disabled={inCall}
@@ -41,7 +41,7 @@ export function PhonePage() {
         <Button variant="ghost" size="sm" className="w-10 px-0 font-semibold" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')} aria-label={t('lang.toggle')}>
           {lang.toUpperCase()}
         </Button>
-        <Button variant="ghost" size="icon-sm" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={t('theme.toggle')}>
+        <Button variant="ghost" size="icon-sm" onClick={e => setTheme(theme === 'dark' ? 'light' : 'dark', { x: e.clientX, y: e.clientY })} aria-label={t('theme.toggle')}>
           {theme === 'dark' ? <Sun /> : <Moon />}
         </Button>
       </header>

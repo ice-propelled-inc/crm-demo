@@ -10,8 +10,9 @@ const GRADIENTS: Record<string, string> = {
   autorepair: 'from-slate-500 to-zinc-700',
 };
 
-export function BizIcon({ id, icon, size = 36, className }: { id?: string; icon?: string | null; size?: number; className?: string }) {
+export function BizIcon({ id, icon, size = 36, className, image }: { id?: string; icon?: string | null; size?: number; className?: string; image?: string | null }) {
   const Icon = (icon && BIZ_ICONS[icon]) || Building2;
+  if (image) return <img src={image} alt="" width={size} height={size} className={cn('inline-block shrink-0 rounded-xl object-cover shadow-sm ring-1 ring-black/5', className)} style={{ width: size, height: size }} />;
   return (
     <span
       className={cn('inline-grid shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm ring-1 ring-black/5', GRADIENTS[id || ''] || 'from-teal-400 to-violet-500', className)}

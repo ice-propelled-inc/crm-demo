@@ -7,7 +7,8 @@ import { changeUser, loadUsers, setAuthToggle, setUserMfa, type AuthToggle, type
 import { useAuth } from '@/live/auth';
 import { useI18n } from '@/i18n';
 import { usePlatformAdmin, useRole } from '@/hooks';
-import { Badge, Button, Card, CardHeader, Empty, Field, Input, Modal, PageHead, Switch } from '@/components/ui';
+import { initials } from '@/lib/labels';
+import { Avatar, Badge, Button, Card, CardHeader, Empty, Field, Input, Modal, PageHead, Switch } from '@/components/ui';
 
 const TOGGLES: AuthToggle[] = ['oauth_required', 'mfa_enabled', 'public_read'];
 // The value of each toggle that can lock people out: ask first.
@@ -55,15 +56,18 @@ export function Users() {
           <ul className="divide-y divide-line">
             {users?.map(u => (
               <li key={u.email} className="flex items-center gap-3 px-4 py-2.5">
-                {u.role === 'owner' ? <Crown className="size-4 text-amber-500" /> : <UsersIcon className="size-4 text-muted" />}
-                <span className="min-w-0 flex-1 truncate text-[13.5px] text-fg">{u.email}</span>
+                <span className="relative shrink-0">
+                  <Avatar text={initials(u.email.split('@')[0].replace(/[._-]+/g, ' '))} seed={u.email} size={32} />
+                  {u.role === 'owner' && <Crown className="absolute -top-1.5 -right-1.5 size-3.5 rounded-full bg-surface p-[1px] text-amber-500" />}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[13.5px] text-fg">{u.email}{u.email === me?.email && <span className="ml-1.5 text-xs text-muted">· {t('users.you')}</span>}</span>
                 <span className="hidden text-xs text-muted sm:inline">{fmt.stamp(u.created_at)}</span>
                 <span className="flex items-center gap-1.5 text-xs text-muted" title={me?.mfa_enabled ? '' : t('users.mfaGlobalOff')}>
                   <Switch checked={Boolean(u.mfa_required)} label={t('users.mfaUser', { email: u.email })}
                     onCheckedChange={async v => { if (await setUserMfa(business.id, u.email, v)) load(); }} />
                   2FA
                 </span>
-                <Badge tone={u.role === 'owner' ? 'amber' : 'teal'}>{t(`role.${u.role}`)}</Badge>
+                <Badge tone={u.role === 'owner' ? 'amber' : 'teal'} className="font-semibold">{u.role === 'owner' ? <Crown /> : <ShieldCheck />}{t(`role.${u.role}`)}</Badge>
                 {u.role === 'admin' && u.email !== me?.email && (
                   <Button variant="ghost" size="icon-sm" className="text-rose-600" aria-label={t('data.remove')} title={t('data.remove')}
                     onClick={() => setRemove(u.email)}><Trash2 /></Button>

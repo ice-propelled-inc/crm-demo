@@ -1,11 +1,10 @@
 /* Demo scenarios: pick a scripted conversation; while it plays, the phone shows it from the customer's side. */
 import { MessageSquareText, Phone, Play, PlayCircle, Square } from 'lucide-react';
 import { useApp } from '@/store/app';
-import { startScenario, stopScenario, switchMode } from '@/store/actions';
+import { startScenario, stopScenario } from '@/store/actions';
 import { Replay, scenarioDescription, scenarioLabel } from '@/demo/replay';
 import { useI18n } from '@/i18n';
 import { useLabels } from '@/hooks';
-import { demoEnabled } from '@/config';
 import { lower } from '@/lib/labels';
 import { cn } from '@/lib/cn';
 import { Badge, Button, LiveDot, Segmented } from '@/components/ui';
@@ -51,7 +50,7 @@ function Playing({ id }: { id: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2.5 border-b border-line px-4 py-2.5">
-        <BizIcon id={business.id} icon={business.icon} size={34} className="rounded-full" />
+        <BizIcon id={business.id} icon={business.icon} image={business.app_icon} size={34} className="rounded-full" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13.5px] font-semibold text-fg">{config.clinic.name}</div>
           <div className={cn('flex items-center gap-1.5 truncate text-[11px] font-medium',
@@ -92,7 +91,6 @@ export function DemoScreen() {
       <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
         <span className="grid size-14 place-items-center rounded-2xl bg-violet-500/12 text-violet-600 dark:text-violet-300"><PlayCircle className="size-7" /></span>
         <p className="text-[13.5px] leading-relaxed text-fg-2">{t('phone.demo.needsDemo')}</p>
-        {demoEnabled() && <Button variant="primary" size="sm" onClick={() => switchMode('demo')}><PlayCircle />{t('phone.switchToDemo')}</Button>}
       </div>
     );
   }

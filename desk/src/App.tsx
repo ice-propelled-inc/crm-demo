@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Toaster } from 'sonner';
 import { AudioLines, RotateCcw, Smartphone, TriangleAlert } from 'lucide-react';
 import { useApp } from '@/store/app';
@@ -26,6 +26,9 @@ import { BusinessData } from '@/views/BusinessData';
 import { PhonePage } from '@/views/PhonePage';
 import { Users } from '@/views/Users';
 import { LoginDialog, LoginGate, MfaDialog } from '@/components/layout/Login';
+import { Ambient, usePointerEffects } from '@/components/effects';
+import { CommandPalette } from '@/components/layout/CommandPalette';
+import { useBookingReactions } from '@/lib/bookingReactions';
 import { useAuth } from '@/live/auth';
 
 // The customer phone page (#/phone, caller.html, chat.html) runs without the desk engines.
@@ -89,23 +92,24 @@ function Desk() {
   useEffect(() => { if (wide) useUi.setState({ sheetOpen: false }); }, [wide]);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-bg">
-      <aside className="hidden w-[252px] shrink-0 border-r border-line bg-surface-2/70 lg:block">
+    <div className="relative flex h-dvh overflow-hidden bg-bg">
+      <Ambient />
+      <aside className="vm-glass relative z-[1] hidden w-[252px] shrink-0 border-r border-line lg:block">
         <Sidebar />
       </aside>
       <Drawer open={menu} onClose={closeMenu} side="left" label={t('nav.menu')} className="w-[min(288px,86vw)]">
         <Sidebar onNavigate={closeMenu} />
       </Drawer>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative z-[1] flex min-w-0 flex-1 flex-col">
         <Topbar onMenu={() => setMenu(true)} />
         <main className="@container min-h-0 flex-1 overflow-y-auto" id="main">
           <motion.div
             key={view}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="mx-auto w-full max-w-[1480px] px-4 pt-5 pb-24 sm:px-6 lg:pt-6"
+            initial={{ opacity: 0, y: 10, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+            className="vm-stagger mx-auto w-full max-w-[1480px] px-4 pt-5 pb-24 sm:px-6 lg:pt-6"
           >
             {blocked ? <LoginGate /> : <ViewSwitch view={view} />}
           </motion.div>
@@ -121,7 +125,7 @@ function Desk() {
               animate={{ width: 400, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={{ type: 'spring', bounce: 0, duration: 0.4 }}
-              className="shrink-0 overflow-hidden border-l border-line bg-surface-2/70"
+              className="relative z-[1] shrink-0 overflow-hidden border-l border-line bg-cream dark:bg-surface-2/80"
             >
               <div className="h-full w-[400px]"><PhoneDock onClose={closePhone} /></div>
             </motion.aside>
@@ -150,6 +154,7 @@ function Desk() {
       </AnimatePresence>
 
       <IncomingCall />
+      <CommandPalette />
     </div>
   );
 }
@@ -159,6 +164,8 @@ export function App() {
   const loadError = useApp(s => s.loadError);
   const theme = useUi(s => s.theme);
   const { view } = useRoute();
+  usePointerEffects();
+  useBookingReactions();
 
   useEffect(() => {
     if (started) return;
@@ -167,13 +174,15 @@ export function App() {
   }, []);
 
   return (
+    <MotionConfig reducedMotion="user">
     <TipProvider delayDuration={250}>
       {!ready ? <Splash error={loadError} /> : STANDALONE || view === 'phone' ? <PhonePage /> : <Desk />}
       <PinDialog />
       <LoginDialog />
       <MfaDialog />
       <QrDialog />
-      <Toaster theme={theme} position="bottom-center" richColors closeButton toastOptions={{ className: 'font-sans' }} />
+      <Toaster theme={theme} position="bottom-center" closeButton toastOptions={{ className: 'font-sans vm-toast' }} />
     </TipProvider>
+    </MotionConfig>
   );
 }

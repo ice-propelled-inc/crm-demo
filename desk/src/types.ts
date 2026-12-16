@@ -171,6 +171,8 @@ export interface Schedule {
 export interface BusinessEntry {
   id: string; label: string; label_ru?: string | null; icon?: string | null; path?: string; replay?: boolean;
   vapi_assistant_id?: string | null; archived?: boolean;
+  /** Optional pictures (paths from the page): a mascot over the business card, an app icon in the phone. */
+  mascot?: string | null; app_icon?: string | null;
 }
 
 /* ---------- agent harness (shared by all businesses; supabase/functions/_shared/harness.ts) ---------- */

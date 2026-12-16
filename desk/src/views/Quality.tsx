@@ -3,7 +3,8 @@
  * for a person (backend function "quality"). The table shows the stored scores of the selected conversations,
  * or the newest scores when nothing is selected. */
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Gauge, ListChecks, X } from 'lucide-react';
+import { ChevronDown, Gauge, ListChecks, Sparkles, X } from 'lucide-react';
+import { create } from 'zustand';
 import { toast } from 'sonner';
 import { callFn } from '@/live/api';
 import { useApp } from '@/store/app';
@@ -13,6 +14,16 @@ import { Badge, Button, Card, CardHeader } from '@/components/ui';
 import type { Call } from '@/types';
 
 export const MAX_SCORE = 30;
+
+/** AI summaries of conversations (owner, on demand; backend function "quality", actions summarize / summaries). */
+interface Summary { call_id: string; summary: string; created_at: string }
+export const useSummaries = create<{ map: Record<string, Summary>; business: string | null }>()(() => ({ map: {}, business: null }));
+async function loadSummaries(business: string) {
+  try {
+    const r = await callFn<{ summaries: Summary[] }>('quality', { action: 'summaries', business });
+    useSummaries.setState({ business, map: Object.fromEntries(r.summaries.map(s => [s.call_id, s])) });
+  } catch (e) { toast.error((e as Error).message); }
+}
 
 interface Score {
   call_id: string; channel: string; scored_at: string;
@@ -51,6 +62,22 @@ export function QualityPanel({ calls, selected, visible, onSelect }: {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
 
+  const [summing, setSumming] = useState(false);
+  useEffect(() => { void loadSummaries(business); }, [business]);
+  const summarize = async () => {
+    setSumming(true);
+    try {
+      const r = await callFn<{ summaries: Summary[]; failed: { call_id: string; error: string }[] }>('quality', { action: 'summarize', business, call_ids: [...selected] });
+      useSummaries.setState(s => ({ map: { ...s.map, ...Object.fromEntries(r.summaries.map(x => [x.call_id, x])) } }));
+      if (r.failed.length) toast.error(t('sum.failed', { n: r.failed.length, e: r.failed[0].error }));
+      else toast.success(t('sum.done', { n: r.summaries.length }));
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSumming(false);
+    }
+  };
+
   useEffect(() => {
     callFn<{ scores: Score[] }>('quality', { action: 'list', business })
       .then(r => setScores(Object.fromEntries(r.scores.map(s => [s.call_id, s]))), e => toast.error((e as Error).message));
@@ -87,6 +114,9 @@ export function QualityPanel({ calls, selected, visible, onSelect }: {
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="ghost" size="sm" onClick={() => onSelect(new Set(visible.slice(0, MAX_SCORE)))}><ListChecks />{t('q.selectShown')}</Button>
           {selected.size > 0 && <Button variant="ghost" size="sm" onClick={() => onSelect(new Set())}><X />{t('q.clear')}</Button>}
+          <Button size="sm" onClick={summarize} disabled={summing || !selected.size || selected.size > MAX_SCORE}>
+            <Sparkles />{summing ? t('sum.running') : t('sum.run', { n: selected.size })}
+          </Button>
           <Button size="sm" onClick={score} disabled={busy || !selected.size || selected.size > MAX_SCORE}>
             <Gauge />{busy ? t('q.scoring') : t('q.score', { n: selected.size })}
           </Button>

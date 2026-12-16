@@ -11,7 +11,10 @@
 //                                               platform: outsiders may read the data; sign-in with OAuth is
 //                                               mandatory (false = PIN mode); 2FA for the users that have the flag
 // Owner: settings (operation mode, notifications), data, reset-data, history, restore, preview, harness-get.
-// Admin: settings (availability), task, chat-join, takeover, recordings, chat-end, phone-line, chat-reply.
+//   booking-create { business, service_id, start "YYYY-MM-DDTHH:MM", doctor_id?, name, phone, ...fields }
+//                                               admin: a booking made on the desk (Schedule, free slot); the same slot
+//                                               checks as the AI; a busy slot gives 409 with the nearest free slots
+// Admin: settings (availability), task, booking-create, chat-join, takeover, recordings, chat-end, phone-line, chat-reply.
 // Platform: harness, history/restore of "*", business-create/update/delete, reminders.
 //   settings    { business, operation_mode?, admin_availability?, notifications? }  save the AI assistant settings
 //   data        { business, config, schedule }  save business data, rebuild the prompt and push it to Vapi
@@ -48,6 +51,7 @@ import { authSettings, businessOfCall, Denied, deniedResponse, dropAuthCache, re
 import { agentPrompt, deleteAssistant, pushToVapi, switchPhoneLine } from "../_shared/prompt.ts";
 import { checkHarness, dropHarnessCache, HARNESS_DEFAULTS, harnessFor, mergeHarness, sharedHarness } from "../_shared/harness.ts";
 import { observe } from "../_shared/observer.ts";
+import { bookSlot } from "../_shared/tools.ts";
 import { sendDueReminders } from "../_shared/notify.ts";
 import { scanLlm, scanRules } from "../_shared/faq.ts";
 
@@ -324,7 +328,7 @@ async function authorize(who: Who | null, action: string, body: any, business: s
   if (OWNER_ACTIONS.has(action)) return requireRole(who, business, "owner");
   if (PLATFORM_ACTIONS.has(action)) return requirePlatform(who);
   if (CALL_ACTIONS.has(action)) return requireRole(who, await businessOfCall(body.call_id), "admin");
-  if (action === "phone-line") return requireRole(who, business, "admin");
+  if (action === "phone-line" || action === "booking-create") return requireRole(who, business, "admin");
   if (action === "recording-link") {
     // Who may read the calls may listen to them: everybody when the data is public, else the users of the business.
     const s = await authSettings();
@@ -589,6 +593,17 @@ Deno.serve(async (req) => {
         return json({ ok: true, vapi });
       }
 
+      case "booking-create": {
+        const name = String(body.name || "").trim(), phone = String(body.phone || "").trim();
+        if (!name || !phone || !body.service_id || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(body.start || ""))) {
+          return json({ error: "Name, phone, service and time are necessary" }, 400);
+        }
+        const { action: _a, business: _b, ...args } = body;
+        const out: any = await bookSlot({ ...args, name, phone }, null, true, business);
+        if (out?.error) return json(out, 409);
+        const { data } = await db.from("appointments").select("*").eq("id", out.appointment_id).single();
+        return json({ ok: true, appointment: data, ...out });
+      }
       case "task": {
         if (!TASK_STATUSES.includes(body.status)) return json({ error: "Unknown task status" }, 400);
         const { data, error } = await db.from("tasks").update({ status: body.status }).eq("id", body.id).select().single();

@@ -1,11 +1,11 @@
 /* Conversations: call recordings, transcripts, chat histories and the notifications sent. */
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AudioLines, Bell, ChevronDown, Download, Mail, MessageSquareText, MessagesSquare, Phone, Smartphone } from 'lucide-react';
+import { AudioLines, Bell, ChevronDown, Download, Mail, MessageSquareText, MessagesSquare, Pause, Phone, Play, Smartphone, Sparkles } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { useI18n } from '@/i18n';
 import { useLabels, useRole } from '@/hooks';
-import { MAX_SCORE, QualityPanel } from './Quality';
+import { MAX_SCORE, QualityPanel, useSummaries } from './Quality';
 import { navigate } from '@/lib/router';
 import { callFn } from '@/live/api';
 import { saveBlob } from '@/lib/transcripts';
@@ -27,6 +27,49 @@ const NOTIF_COLS = '@3xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_au
 // that expires soon, so the page asks for it when the row opens and again before a download or after an error.
 const PRIVATE_VAPI = /\.r2\.cloudflarestorage\.com\//;
 const AUDIO_EXT: Record<string, string> = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/mpeg': 'mp3', 'audio/webm': 'webm', 'audio/mp4': 'm4a' };
+
+/** Audio player with a waveform progress bar (the bar heights are decorative, stable for each call). */
+function WavePlayer({ src, seed, onError }: { src: string; seed: string; onError: () => void }) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [pos, setPos] = useState(0);
+  const [dur, setDur] = useState(0);
+  const bars = useMemo(() => {
+    let h = 0;
+    for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return Array.from({ length: 40 }, (_, i) => {
+      h = (h * 1103515245 + 12345) >>> 0;
+      return 0.25 + 0.75 * Math.abs(Math.sin(i * 0.45 + (h % 1000) / 160)) * ((h >>> 8) % 100 / 100 * 0.5 + 0.5);
+    });
+  }, [seed]);
+  const toggle = () => { const a = ref.current; if (!a || !src) return; if (a.paused) a.play().catch(() => undefined); else a.pause(); };
+  const seek = (e: React.MouseEvent<HTMLDivElement>) => {
+    const a = ref.current; if (!a || !dur) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    a.currentTime = ((e.clientX - r.left) / r.width) * dur;
+  };
+  const p = dur ? pos / dur : 0;
+  const mmss = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
+  return (
+    <div className="flex h-10 w-full max-w-[380px] min-w-[260px] items-center gap-2 rounded-xl border border-line bg-surface-2/80 pr-2.5 pl-1">
+      <audio ref={ref} preload="none" src={src || undefined} onError={onError}
+        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
+        onTimeUpdate={e => setPos(e.currentTarget.currentTime)} onLoadedMetadata={e => setDur(e.currentTarget.duration || 0)} />
+      <button type="button" onClick={toggle} disabled={!src} aria-label={playing ? t('conv.rec.pause') : t('conv.rec.play')}
+        className="grid size-8 shrink-0 place-items-center rounded-lg bg-peach text-brand-fg transition hover:brightness-105 disabled:opacity-40 [&_svg]:size-4">
+        {playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
+      </button>
+      <div className="flex h-7 min-w-[80px] flex-1 cursor-pointer items-center gap-[1.5px]" onClick={seek} role="slider" aria-label={t('conv.rec.position')}
+        aria-valuemin={0} aria-valuemax={Math.round(dur)} aria-valuenow={Math.round(pos)}>
+        {bars.map((h, i) => (
+          <span key={i} className={cn('min-w-[2px] flex-1 rounded-full transition-colors', i / bars.length < p ? 'bg-peach' : 'bg-line-strong')} style={{ height: `${h * 100}%` }} />
+        ))}
+      </div>
+      <span className="shrink-0 font-mono text-[11px] text-muted">{mmss(pos)}{dur ? ` / ${mmss(dur)}` : ''}</span>
+    </div>
+  );
+}
 
 function Recording({ callId, url, label, file }: { callId: string; url: string; label: string; file: string }) {
   const { t } = useI18n();
@@ -71,7 +114,7 @@ function Recording({ callId, url, label, file }: { callId: string; url: string; 
     <div className="grid gap-1">
       <span className="text-xs text-muted">{label}</span>
       <div className="flex items-center gap-1">
-        <audio controls preload="none" src={src || undefined} onError={onError} className="h-9 max-w-full" />
+        <WavePlayer src={src} seed={callId} onError={onError} />
         {!twilio && (
           <Tip content={t('conv.rec.download')}>
             <Button variant="ghost" size="icon-sm" onClick={save} disabled={busy} aria-label={t('conv.rec.download')}><Download /></Button>
@@ -99,6 +142,7 @@ export function Conversations() {
   const dataMode = useApp(s => s.mode);
   const role = useRole();
   const canScore = dataMode === 'live' && role === 'owner';
+  const summaries = useSummaries(s => s.map);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setSel(prev => {
     const next = new Set(prev);
@@ -195,6 +239,13 @@ export function Conversations() {
                     {isOpen && (
                       <motion.li initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className={cn('overflow-hidden bg-surface-2', rowFull)}>
                         <div className="grid gap-3 px-4 pt-1 pb-4">
+                          {canScore && summaries[c.id] && (
+                            <div className="rounded-xl bg-indigo/10 p-3 ring-1 ring-indigo/25">
+                              <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-indigo-700 uppercase dark:text-indigo-300"><Sparkles className="size-3.5" />{t('sum.title')}
+                                <span className="font-normal tracking-normal text-muted normal-case">· {fmt.stamp(summaries[c.id].created_at)}</span></div>
+                              <p className="text-[13px] leading-relaxed text-fg">{summaries[c.id].summary}</p>
+                            </div>
+                          )}
                           {(c.recording_url || c.admin_recording_url) && (
                             <div className="flex flex-wrap gap-3">
                               {c.recording_url && (

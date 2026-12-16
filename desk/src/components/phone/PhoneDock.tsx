@@ -47,7 +47,8 @@ export function PhoneDock({ onClose }: { onClose: () => void }) {
           <Button variant="ghost" size="icon-sm" onClick={() => setQrOpen(true)} aria-label={t('nav.openOnPhone')}><QrCode /></Button>
         </Tip>
         <Tip content={t('nav.collapse')} side="bottom">
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('nav.collapse')}><PanelRightClose /></Button>
+          <Button variant="outline" size="sm" onClick={onClose} aria-label={t('nav.collapse')}
+            className="border-teal-500/50 bg-teal-500/10 font-semibold text-teal-700 hover:bg-teal-500/20 dark:text-teal-300"><PanelRightClose />{t('nav.hide')}</Button>
         </Tip>
       </div>
       <div className="px-4 pb-3">
@@ -58,7 +59,7 @@ export function PhoneDock({ onClose }: { onClose: () => void }) {
           options={([
             { value: 'call', label: t('phone.tab.call'), icon: <Phone /> },
             { value: 'chat', label: t('phone.tab.chat'), icon: <MessageSquareText /> },
-            { value: 'demo', label: t('phone.tab.demo'), icon: <PlayCircle /> },
+            ...(mode === 'demo' ? [{ value: 'demo', label: t('phone.tab.demo'), icon: <PlayCircle /> }] : []),
           ] as { value: PhoneTab; label: string; icon: ReactNode }[]).map(o => ({
             ...o,
             label: (
