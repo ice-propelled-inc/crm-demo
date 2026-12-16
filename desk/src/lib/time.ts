@@ -10,14 +10,31 @@ export const dateKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}
 export const parseDate = (s: string) => { const [y, m, d] = s.slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
 export const startOfDay = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 export const addDays = (d: Date, n: number) => { const x = startOfDay(d); x.setDate(x.getDate() + n); return x; };
-export const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+// The business time zone (agent-config.json clinic.timezone). Booking times are business-local, so "today" and "now"
+// must be the wall clock of the business, not of the computer that shows the desk (it can be in another time zone).
+let bizTz = '';
+export const setBusinessTz = (tz?: string | null) => { bizTz = tz || ''; };
+/** Now as a Date whose local fields (year ... minutes) show the wall clock of the business. */
+export function bizNow(): Date {
+  const n = new Date();
+  if (!bizTz) return n;
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: bizTz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    }).formatToParts(n).map(x => [x.type, x.value]));
+    return new Date(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+  } catch {
+    return n;   // unknown time zone name: the computer clock
+  }
+}
+export const nowMin = () => { const n = bizNow(); return n.getHours() * 60 + n.getMinutes(); };
 export const localIso = (d: Date, min: number) => `${dateKey(d)}T${fmtMin(min)}`;
 export const fmtDuration = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(s / 3600);
   return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
 };
-export const isToday = (d: Date) => dateKey(d) === dateKey(new Date());
+export const isToday = (d: Date) => dateKey(d) === dateKey(bizNow());
 
 /* The assistant talks English: scenario texts always use en-CA wording. */
 export const speech = {

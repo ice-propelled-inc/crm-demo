@@ -20,7 +20,8 @@ export function usePointerEffects() {
     let tilted: HTMLElement | null = null;
     const move = (e: PointerEvent) => {
       const el = e.target as Element | null;
-      const spot = el?.closest?.('.vm-spot') as HTMLElement | null;
+      const off = document.documentElement.classList;
+      const spot = off.contains('vm-fx-no-spot') ? null : el?.closest?.('.vm-spot') as HTMLElement | null;
       if (spot) {
         const r = spot.getBoundingClientRect();
         spot.style.setProperty('--mx', `${e.clientX - r.left}px`);
@@ -29,7 +30,7 @@ export function usePointerEffects() {
       const tilt = el?.closest?.('.vm-tilt') as HTMLElement | null;
       if (tilted && tilted !== tilt) { tilted.style.setProperty('--rx', '0deg'); tilted.style.setProperty('--ry', '0deg'); }
       tilted = tilt;
-      if (tilt && !reducedMotion()) {
+      if (tilt && !reducedMotion() && !off.contains('vm-fx-no-tilt')) {
         const r = tilt.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
         const k = Number(tilt.dataset.tilt) || 9;
@@ -38,7 +39,7 @@ export function usePointerEffects() {
       }
     };
     const down = (e: PointerEvent) => {
-      if (reducedMotion()) return;
+      if (reducedMotion() || document.documentElement.classList.contains('vm-fx-no-ripple')) return;
       const b = (e.target as Element | null)?.closest?.('button[data-ripple]') as HTMLElement | null;
       if (!b || (b as HTMLButtonElement).disabled) return;
       const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2;

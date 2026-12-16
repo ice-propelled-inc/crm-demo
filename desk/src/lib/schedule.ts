@@ -1,6 +1,6 @@
 /* Schedule logic, same rules as the backend (_shared/schedule.ts) and the original page. */
 import type { AgentConfig, Appointment, Resource, Schedule, Service } from '@/types';
-import { DAYS, addDays, dateKey, nowMin, startOfDay, toMin } from './time';
+import { DAYS, addDays, bizNow, dateKey, nowMin, startOfDay, toMin } from './time';
 
 export interface SchedCtx { config: AgentConfig; schedule: Schedule; appointments: Record<string, Appointment> }
 
@@ -40,8 +40,8 @@ export function bookedBlocks(c: SchedCtx, docId: string, date: Date) {
 export function isFree(c: SchedCtx, doc: Resource, date: Date, from: number, dur: number) {
   const w = workRange(doc, date);
   if (!w || from < w[0] || from + dur > w[1]) return false;
-  if (dateKey(date) === dateKey(new Date()) && from <= nowMin()) return false;
-  if (startOfDay(date) < startOfDay(new Date())) return false;
+  if (dateKey(date) === dateKey(bizNow()) && from <= nowMin()) return false;
+  if (startOfDay(date) < startOfDay(bizNow())) return false;
   // Field services keep travel_buffer_min free before and after every job and busy block.
   const buf = c.schedule.travel_buffer_min || 0;
   return ![...busyBlocks(doc, date), ...bookedBlocks(c, doc.id, date)].some(b => from < b.to + buf && from + dur + buf > b.from);
@@ -62,7 +62,7 @@ export function nearestSlots(c: SchedCtx, svc: Service, docId?: string | null, l
   const docs = docId ? [doctorById(c, docId)].filter(Boolean) as Resource[] : doctorsFor(c, svc.speciality);
   const out: Slot[] = [];
   for (let i = fromDay; i < fromDay + 21 && out.length < limit; i++) {
-    const d = addDays(new Date(), i);
+    const d = addDays(bizNow(), i);
     const day = docs.flatMap(doc => freeSlots(c, doc, d, svc.duration_min).map(m => ({ d, m, doc }))).sort((a, b) => a.m - b.m);
     out.push(...day.slice(0, limit - out.length));
   }
@@ -71,7 +71,7 @@ export function nearestSlots(c: SchedCtx, svc: Service, docId?: string | null, l
 
 export function firstFree(c: SchedCtx, doc: Resource, fromDay: number, dur: number, maxDays = 21) {
   for (let i = fromDay; i < fromDay + maxDays; i++) {
-    const d = addDays(new Date(), i);
+    const d = addDays(bizNow(), i);
     const fs = freeSlots(c, doc, d, dur);
     if (fs.length) return { d, m: fs[0], all: fs };
   }

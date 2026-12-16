@@ -11,7 +11,7 @@ import { useLabels, useSchedCtx } from '@/hooks';
 import { navigate } from '@/lib/router';
 import { actorOf, isChat, statusLabel } from '@/lib/labels';
 import { doctorById, serviceById } from '@/lib/schedule';
-import { addDays, dateKey, fmtDuration, localIso, nowMin, parseDate, startOfDay } from '@/lib/time';
+import { addDays, bizNow, dateKey, fmtDuration, localIso, nowMin, parseDate, startOfDay } from '@/lib/time';
 import { cn } from '@/lib/cn';
 import { Avatar, Badge, Card, CardHeader, Empty, PageHead, type Tone } from '@/components/ui';
 import { funnel } from '@/lib/funnel';
@@ -174,7 +174,7 @@ export function Overview() {
     });
     const outcomes = new Map<string, number>();
     for (const c of list) outcomes.set(c.outcome || '', (outcomes.get(c.outcome || '') || 0) + 1);
-    const nowIso = localIso(startOfDay(new Date()), nowMin());
+    const nowIso = localIso(startOfDay(bizNow()), nowMin());
     const upcoming = appts.filter(a => a.start && a.start >= nowIso && a.status !== 'cancelled').sort((a, b) => String(a.start).localeCompare(String(b.start))).slice(0, 5);
     // Funnel: how many conversations reached each script stage (done or current; handoff left out).
     const stages = config.funnel_stages.filter(x => x.id !== 'handoff');
@@ -185,7 +185,7 @@ export function Overview() {
       // Every conversation starts with the first stage (the greeting), also when the AI saved no stage.
       funnel(config, st, isBooked).forEach((x, i) => { if (i === 0 || x.state !== 'todo') reached[i]++; });
     }
-    const todayKey = dateKey(new Date());
+    const todayKey = dateKey(bizNow());
     const today = appts.filter(a => a.start && a.start.slice(0, 10) === todayKey && a.status !== 'cancelled' && a.status !== 'draft')
       .sort((a, b) => String(a.start).localeCompare(String(b.start)));
     return {

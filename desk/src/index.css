@@ -227,6 +227,9 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.6; }
 .vm-stagger > * > *:nth-child(n+6) { animation-delay: 275ms; }
 
 /* ---------- Button ripple ---------- */
+/* Effects the user turned off (Ctrl+K → Settings): the hover colours stay. */
+.vm-fx-no-spot .vm-spot::before, .vm-fx-no-spot .vm-spot::after { display: none; }
+.vm-fx-no-tilt .vm-tilt { transform: none; }
 .vm-ripple { position: absolute; border-radius: 50%; pointer-events: none; background: currentColor; opacity: 0.25; transform: scale(0); animation: vm-ripple 0.6s var(--ease-out-expo) forwards; }
 @keyframes vm-ripple { to { transform: scale(1); opacity: 0; } }
 

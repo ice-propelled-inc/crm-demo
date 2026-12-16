@@ -6,6 +6,7 @@ import type {
   ReplayFile, Schedule, Settings, StatusBadge, Task,
 } from '@/types';
 import type { SchedCtx } from '@/lib/schedule';
+import { setBusinessTz } from '@/lib/time';
 
 export interface AppState {
   ready: boolean;
@@ -75,6 +76,9 @@ export const useApp = create<AppState>()(() => ({
   softphone: 'off',
   deskCall: null,
 }));
+
+// "Today" and "now" on the desk follow the time zone of the open business.
+useApp.subscribe(s => setBusinessTz(s.config?.clinic?.timezone));
 
 const get = useApp.getState;
 const set = useApp.setState;

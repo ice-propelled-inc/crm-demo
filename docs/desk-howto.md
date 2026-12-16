@@ -68,6 +68,15 @@ Open **Schedule** to see the appointments of each day. Click a booking to see it
 
 If the time is not free, the desk shows an error and does not make the booking.
 
+The schedule uses the time zone of the business (for example, Vancouver time for Western Pure Breeds), not the time
+zone of your computer. A past time of today in the business time zone has no green box.
+
+### Visual effects
+
+To turn off a visual effect, press Ctrl+K, type its name and press Enter. The **Settings** group has three effects:
+**Glow under the cursor on cards**, **3D tilt of the phone and schedule cards** and **Ripple on a button click**.
+The desk keeps the choice in this browser. The colour change when the pointer is on an item always stays.
+
 ### Read the prompt history
 
 1. Open **{Business} data → History**. The menu shows the business word, for example "Clinic data".

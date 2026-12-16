@@ -8,7 +8,7 @@ import { useUi } from '@/store/ui';
 import { useI18n } from '@/i18n';
 import { useLabels, useNow, useSchedCtx } from '@/hooks';
 import { bookedBlocks, busyBlocks, columnName, doctorById, isFree, serviceById, workRange, type SchedCtx } from '@/lib/schedule';
-import { addDays, dateKey, DAYS, fmtMin, isToday, nowMin, startOfDay, toMin } from '@/lib/time';
+import { addDays, bizNow, dateKey, DAYS, fmtMin, isToday, nowMin, startOfDay, toMin } from '@/lib/time';
 import { createBooking } from '@/store/actions';
 import { fieldValue, lower, resourceField, statusLabel } from '@/lib/labels';
 import { navigate } from '@/lib/router';
@@ -146,7 +146,7 @@ export function ScheduleView() {
   const setAutoOpen = useUi(s => s.setAutoOpenBooking);
   const focus = useFresh(s => s.focus);
   useFresh(s => s.fresh);   // re-render when the pop-in mark of a new booking ends
-  const [day, setDay] = useState(() => startOfDay(new Date()));
+  const [day, setDay] = useState(() => startOfDay(bizNow()));
   const [details, setDetails] = useState<Appointment | null>(null);
   const [ghost, setGhost] = useState<{ lane: string; m: number; dur: number } | null>(null);
   const [newSlot, setNewSlot] = useState<{ lane: Lane; day: Date; m: number } | null>(null);
@@ -189,7 +189,7 @@ export function ScheduleView() {
             <Button size="icon-sm" onClick={() => setDay(d => addDays(d, -1))} aria-label={t('sched.prev')}><ChevronLeft /></Button>
             <div className="min-w-[12.5rem] text-center text-[13.5px] font-semibold text-fg first-letter:uppercase">{fmt.date(day)}</div>
             <Button size="icon-sm" onClick={() => setDay(d => addDays(d, 1))} aria-label={t('sched.next')}><ChevronRight /></Button>
-            <Button size="sm" variant={isToday(day) ? 'primary' : 'secondary'} onClick={() => setDay(startOfDay(new Date()))}>{t('sched.today')}</Button>
+            <Button size="sm" variant={isToday(day) ? 'primary' : 'secondary'} onClick={() => setDay(startOfDay(bizNow()))}>{t('sched.today')}</Button>
           </div>
         </div>
       }

@@ -7,7 +7,7 @@ import {
   MessagesSquare, Moon, PlayCircle, Search, Smartphone, Sparkles, Sun, UsersRound,
 } from 'lucide-react';
 import { useApp } from '@/store/app';
-import { useUi } from '@/store/ui';
+import { FX, useUi } from '@/store/ui';
 import { startScenario } from '@/store/actions';
 import { useI18n } from '@/i18n';
 import { useLabels, useRole } from '@/hooks';
@@ -21,7 +21,7 @@ export function CommandPalette() {
   const { t, lang } = useI18n();
   const L = useLabels();
   const open = useUi(s => s.cmdkOpen);
-  const { theme, setTheme, setLang, setPhoneOpen, autoOpenBooking, setAutoOpenBooking } = useUi();
+  const { theme, setTheme, setLang, setPhoneOpen, autoOpenBooking, setAutoOpenBooking, fx, setFx } = useUi();
   const mode = useApp(s => s.mode);
   const role = useRole();
   const [q, setQ] = useState('');
@@ -65,9 +65,11 @@ export function CommandPalette() {
       { id: 'lang', group: t('cmdk.actions'), label: t('lang.toggle'), icon: <Languages />, hint: lang.toUpperCase(), run: () => setLang(lang === 'ru' ? 'en' : 'ru') },
       { id: 'autoopen', group: t('cmdk.settings'), label: t('settings.autoOpenBooking'), icon: <CalendarCheck />,
         hint: autoOpenBooking ? t('cmdk.on') : t('cmdk.off'), run: () => setAutoOpenBooking(!autoOpenBooking) },
+      ...FX.map(k => ({ id: `fx-${k}`, group: t('cmdk.settings'), label: t(`settings.fx.${k}`), icon: <Sparkles />,
+        hint: fx[k] ? t('cmdk.on') : t('cmdk.off'), run: () => setFx(k, !fx[k]) })),
     );
     return out;
-  }, [t, L, lang, mode, role, theme, autoOpenBooking, setTheme, setLang, setPhoneOpen, setAutoOpenBooking]);
+  }, [t, L, lang, mode, role, theme, autoOpenBooking, fx, setTheme, setLang, setPhoneOpen, setAutoOpenBooking, setFx]);
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();

@@ -8,7 +8,7 @@ import { useI18n } from '@/i18n';
 import { useLabels, useSchedCtx } from '@/hooks';
 import { fieldValue, lower, resourceField, statusLabel } from '@/lib/labels';
 import { doctorById, serviceById } from '@/lib/schedule';
-import { dateKey, parseDate } from '@/lib/time';
+import { bizNow, dateKey, parseDate } from '@/lib/time';
 import { cn } from '@/lib/cn';
 import { Badge, Card, CardHeader, Empty, PageHead, Select } from '@/components/ui';
 import { STATUS_TONE } from './Overview';
@@ -29,7 +29,7 @@ export function Appointments() {
   const [show, setShow] = useState('upcoming');
 
   const list = useMemo(() => {
-    const today = dateKey(new Date());
+    const today = dateKey(bizNow());
     const needle = q.trim().toLowerCase();
     return Object.values(appointments)
       .filter(a => (show === 'upcoming' ? !a.start || a.start.slice(0, 10) >= today : show === 'all' || a.status === show))
@@ -38,7 +38,7 @@ export function Appointments() {
   }, [appointments, q, show]);
 
   const chips = useMemo(() => {
-    const today = dateKey(new Date());
+    const today = dateKey(bizNow());
     const all = Object.values(appointments);
     return [
       { id: 'upcoming', label: t('book.upcoming'), n: all.filter(a => !a.start || a.start.slice(0, 10) >= today).length },

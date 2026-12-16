@@ -695,3 +695,12 @@ The tab shows only when `config.catalog` exists. The `data` action checks the na
 - Task buttons, booking status, the 2FA switch of a user, the platform switches, end chat, takeover and the phone
   line chip: a click on the current state sends nothing, and a second click while the request runs sends nothing.
   The control shows the new value and is disabled until the answer comes.
+
+### 10.23 Business time zone and visual effects
+
+- "Today" and "now" on the desk (Schedule, free slots, the now line, Overview, the bookings list) use the business
+  time zone (`clinic.timezone`, `lib/time.ts` `bizNow()`), not the computer clock. Booking times are business-local.
+  Before this, a computer in Georgia (UTC+4) saw the whole Vancouver workday of today as past: no free-slot box.
+- The cursor glow (`.vm-spot`), the 3D tilt (`.vm-tilt`) and the button ripple can be turned off in Ctrl+K →
+  Settings. The choice is in localStorage (`vm.fx.spot`, `vm.fx.tilt`, `vm.fx.ripple`); an effect that is off puts
+  the class `vm-fx-no-<name>` on `<html>`. Hover colours stay.
