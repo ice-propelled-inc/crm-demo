@@ -18,13 +18,39 @@ Select the business in the **Business** menu.
 
 ## Administrator work
 
+### Look at the overview
+
+Open **Overview** to see the work of the virtual manager:
+
+- **Conversations**, **Led by AI**, **Bookings made**, **Open tasks**: the totals.
+- **Conversations, last 7 days**: the calls and chats of each day, AI-led and staff-led. Put the pointer on a day to
+  see the numbers. Today is in bold.
+- **Outcomes**: the results of the conversations.
+- **Funnel**: how many conversations got to each script stage.
+- **{Bookings} today**: the bookings of today, for example "Visits today" for the breeder. A past time is lighter.
+- **Recent conversations** and **Next {bookings}**. Click **View all** to open the full list.
+- **Show it to a customer**: start a call or the web chat on the phone, or show a QR code. With the QR code, the
+  customer calls from their own phone.
+
+The overview uses the time zone of the business for "today" and for the days of the chart.
+
 ### Set your availability
 
-1. Open **AI assistant → Mode and notifications**.
-2. Select **Available**, **Busy** or **Offline**.
+In the left panel, below your name, click **Available**, **Busy** or **Offline**. You can also do this on
+**AI assistant → Mode and notifications**.
 
 The operation mode uses this value (refer to "Operation mode and notifications"). In **Overflow** mode, the AI answers
 at once when you are Busy or Offline. A handoff reaches you live only when you are Available.
+
+### Quick and repeated clicks
+
+- A click on the value that is already selected does nothing. This is true for the availability, the operation
+  mode and the booking status.
+- Availability and operation mode: the desk shows the new value at once. If you click some values quickly, the value
+  that you clicked last stays. For a short time, the system can use the value that you clicked first.
+- Task buttons, the booking status, the 2FA switch and the sign-in platform switches: the control is disabled until
+  the desk saves the change.
+- If the desk cannot save a change, it shows an error and the value that is saved.
 
 ### Answer a call or a chat
 
@@ -71,9 +97,22 @@ If the time is not free, the desk shows an error and does not make the booking.
 The schedule uses the time zone of the business (for example, Vancouver time for Western Pure Breeds), not the time
 zone of your computer. A past time of today in the business time zone has no green box.
 
+### Command palette
+
+1. Press Ctrl+K, or click the **⌘K** button in the top bar.
+2. Type a page name or a command.
+3. Press Enter, or click the item.
+
+The palette has these groups:
+
+- **Pages**: go to a page of the desk.
+- **Actions**: **Show the phone**, **Light / dark theme**, **Interface language**.
+- **Settings**: **Open the schedule at a new booking** and the visual effects. The item shows **On** or **Off**.
+
 ### Visual effects
 
-To turn off a visual effect, press Ctrl+K, type its name and press Enter. The **Settings** group has three effects:
+To turn off a visual effect, use the command palette: press Ctrl+K, type its name and press Enter. The **Settings**
+group has three effects:
 **Glow under the cursor on cards**, **3D tilt of the phone and schedule cards** and **Ripple on a button click**.
 The desk keeps the choice in this browser. The colour change when the pointer is on an item always stays.
 
