@@ -731,3 +731,18 @@ The tab shows only when `config.catalog` exists. The `data` action checks the na
   (take over, SMS). The REST client loads only when it is used.
 - Function `admin`: Hono serves the request (CORS, errors). Each action is an entry of `ACTIONS` with an optional zod
   check of its body; the error texts did not change. The CORS preflight (OPTIONS) now answers 204 (before: 200).
+
+### 10.26 More libraries in the desk
+
+- Forms: react-hook-form with zod rules (`desk/src/lib/forms.ts`). New business, add admin, set owner, new booking,
+  admin PIN, 2FA code, answer to an open question, transcript period. The submit button stays disabled until the
+  data is correct, as before.
+- Dates: date-fns and `TZDate` of @date-fns/tz in `desk/src/lib/time.ts` (business wall clock, day keys, day
+  arithmetic, relative time) and in the transcript export. The transcript period starts in business days.
+- Server reads: TanStack Query (`desk/src/lib/query.ts`) for the voice card, users, open questions, harness,
+  versions, prompt preview, quality scores and summaries. A request is repeated once after a network or server
+  error, never after a refusal (PIN, sign-in, bad data). The Realtime tables stay in zustand.
+- Language: i18next and react-i18next (`desk/src/i18n/index.ts`). The dictionaries did not change: `{name}`
+  placeholders, a placeholder without a value stays as written.
+- Charts: Recharts for the 7-day chart, the funnel and the intake progress ring (`desk/src/components/charts.tsx`).
+- The main desk chunk grows from about 357 KB to about 562 KB (gzip), most of it is Recharts.

@@ -1,6 +1,11 @@
 /* Users of the business: the owner adds and removes admins and sets their 2FA flag; a platform administrator sets
    the owner and the platform toggles (mandatory OAuth sign-in, 2FA, outsiders can read the data). Live only. */
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { emailForm } from '@/lib/forms';
+import { errorText } from '@/lib/query';
 import { Crown, KeyRound, Lock, Plus, ShieldCheck, Trash2, UserPlus, Users as UsersIcon } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { changeUser, loadUsers, setAuthToggle, setUserMfa, usePending, type AuthToggle, type BizUser } from '@/store/actions';
@@ -36,25 +41,23 @@ export function Users() {
   const role = useRole();
   const platform = usePlatformAdmin();
   const pending = usePending();
-  const [users, setUsers] = useState<BizUser[] | null>(null);
-  const [error, setError] = useState('');
-  const [email, setEmail] = useState('');
-  const [ownerEmail, setOwnerEmail] = useState('');
+  const usersQ = useQuery({ queryKey: ['users', business.id], queryFn: () => loadUsers(business.id), enabled: mode === 'live' && role === 'owner' });
+  const users = usersQ.data;
+  const error = errorText(usersQ.error);
+  const addForm = useForm({ resolver: zodResolver(emailForm), mode: 'onChange', defaultValues: { email: '' } });
+  const ownerForm = useForm({ resolver: zodResolver(emailForm), mode: 'onChange', defaultValues: { email: '' } });
   const [remove, setRemove] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<AuthToggle | null>(null);
 
-  const load = useCallback(() => {
-    setError('');
-    loadUsers(business.id).then(setUsers, e => setError((e as Error).message));
-  }, [business.id]);
-  useEffect(() => { if (mode === 'live' && role === 'owner') load(); }, [mode, role, load]);
+  const load = () => void usersQ.refetch();
+  const client = useQueryClient();
 
   if (mode !== 'live') return <Card><Empty icon={<UsersIcon />} title={t('harness.liveOnly')}>{t('users.liveOnly')}</Empty></Card>;
   if (role !== 'owner') return <Card><Empty icon={<UsersIcon />} title={t('users.ownerOnly')}>{t('users.ownerOnlyText')}</Empty></Card>;
 
   const owner = users?.find(u => u.role === 'owner');
   const run = async (action: 'user-add' | 'user-remove' | 'owner-set', who: string) => {
-    if (await changeUser(action, business.id, who)) { setEmail(''); setOwnerEmail(''); load(); }
+    if (await changeUser(action, business.id, who)) { addForm.reset(); ownerForm.reset(); load(); }
   };
 
   return (
@@ -82,7 +85,7 @@ export function Users() {
                     onCheckedChange={async v => {
                       if (v === Boolean(u.mfa_required)) return;
                       // Show the new value at once, then read the list again.
-                      if (await setUserMfa(business.id, u.email, v)) { setUsers(us => us && us.map(x => (x.email === u.email ? { ...x, mfa_required: v } : x))); load(); }
+                      if (await setUserMfa(business.id, u.email, v)) { client.setQueryData<BizUser[]>(['users', business.id], us => us?.map(x => (x.email === u.email ? { ...x, mfa_required: v } : x))); load(); }
                     }} />
                   2FA
                 </span>
@@ -95,11 +98,11 @@ export function Users() {
             ))}
           </ul>
           <form className="flex flex-wrap items-end gap-2 border-t border-line p-4"
-            onSubmit={e => { e.preventDefault(); run('user-add', email); }}>
+            onSubmit={addForm.handleSubmit(v => run('user-add', v.email))}>
             <Field label={t('users.addAdmin')} hint={t('users.addHelp')} className="min-w-64 flex-1">
-              <Input type="email" value={email} placeholder="name@example.com" onChange={e => setEmail(e.target.value)} />
+              <Input type="email" placeholder="name@example.com" {...addForm.register('email')} />
             </Field>
-            <Button type="submit" variant="primary" disabled={!email.includes('@')}><UserPlus />{t('users.add')}</Button>
+            <Button type="submit" variant="primary" disabled={!addForm.formState.isValid || addForm.formState.isSubmitting}><UserPlus />{t('users.add')}</Button>
           </form>
         </div>
       </Card>
@@ -108,11 +111,11 @@ export function Users() {
         <Card>
           <CardHeader icon={<Crown />} title={t('users.owner')} sub={t('users.ownerHelp')} />
           <form className="flex flex-wrap items-end gap-2 border-t border-line p-4"
-            onSubmit={e => { e.preventDefault(); run('owner-set', ownerEmail); }}>
+            onSubmit={ownerForm.handleSubmit(v => run('owner-set', v.email))}>
             <Field label={t('users.ownerEmail')} className="min-w-64 flex-1">
-              <Input type="email" value={ownerEmail} placeholder={owner?.email || 'owner@example.com'} onChange={e => setOwnerEmail(e.target.value)} />
+              <Input type="email" placeholder={owner?.email || 'owner@example.com'} {...ownerForm.register('email')} />
             </Field>
-            <Button type="submit" disabled={!ownerEmail.includes('@')}><Plus />{t('users.setOwner')}</Button>
+            <Button type="submit" disabled={!ownerForm.formState.isValid || ownerForm.formState.isSubmitting}><Plus />{t('users.setOwner')}</Button>
           </form>
         </Card>
       )}

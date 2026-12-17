@@ -1,5 +1,7 @@
 /* Shared parts of the data editors: the save bar, the version history and the prompt preview. */
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { errorText } from '@/lib/query';
 import { FileText, History, RotateCcw, Save } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { loadHistory, previewPrompt, restoreVersion, saveBusinessData } from '@/store/actions';
@@ -56,8 +58,9 @@ export function HistoryDialog({ business, open, onOpenChange, onRestored }: {
   business: string; open: boolean; onOpenChange: (v: boolean) => void; onRestored?: () => void;
 }) {
   const { t, fmt } = useI18n();
-  const [list, setList] = useState<HistoryVersion[] | null>(null);
-  const [error, setError] = useState('');
+  const histQ = useQuery({ queryKey: ['history', business], queryFn: () => loadHistory(business), enabled: open, staleTime: 0 });
+  const list = histQ.data;
+  const error = errorText(histQ.error);
   const [busy, setBusy] = useState<number | null>(null);
   const [shown, setShown] = useState<number | null>(null);
   const [ch, setCh] = useState<'phone' | 'chat'>('phone');
@@ -68,8 +71,7 @@ export function HistoryDialog({ business, open, onOpenChange, onRestored }: {
   const canRestore = business === '*' ? platform : role === 'owner';
   useEffect(() => {
     if (!open) return;
-    setList(null); setError(''); setShown(null); setAsk(null);
-    loadHistory(business).then(setList, e => setError((e as Error).message));
+    setShown(null); setAsk(null);
   }, [open, business]);
   const note = (n: string | null) => {
     const m = n?.match(/^restored #(\d+)$/);
@@ -149,15 +151,12 @@ export function HistoryButton({ business, onRestored }: { business: string; onRe
 export function PromptPreview({ open, onOpenChange, shared }: { open: boolean; onOpenChange: (v: boolean) => void; shared?: Partial<Harness> }) {
   const { t } = useI18n();
   const d = useDraft();
-  const [out, setOut] = useState<{ phone: string; chat: string } | null>(null);
-  const [error, setError] = useState('');
+  const business = useApp(s => s.business?.id);
   const [ch, setCh] = useState<'phone' | 'chat'>('phone');
-  useEffect(() => {
-    if (!open) return;
-    setOut(null); setError('');
-    previewPrompt(d, shared).then(setOut, e => setError((e as Error).message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  // The same draft gives the same prompts: a new request only after a change.
+  const q = useQuery({ queryKey: ['preview', business, d, shared], queryFn: () => previewPrompt(d, shared), enabled: open, staleTime: Infinity, gcTime: 60_000 });
+  const out = q.data;
+  const error = errorText(q.error);
   return (
     <Modal open={open} onOpenChange={onOpenChange} title={t('preview.title')} description={t('preview.help')} className="max-w-3xl">
       <Segmented<'phone' | 'chat'> value={ch} onChange={setCh} size="sm" className="mb-3"

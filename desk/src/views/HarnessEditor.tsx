@@ -1,6 +1,8 @@
 /* Agent harness: shared by all businesses (agent_harness), with changes for one business (config.harness).
    Live only: the defaults live in the backend code (supabase/functions/_shared/harness.ts). */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorText } from '@/lib/query';
 import { Cpu, Eye, MessageSquareText, Mic, Plus, RotateCcw, Save, ShieldCheck, Timer, Trash2 } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { loadHarness, saveHarness } from '@/store/actions';
@@ -126,18 +128,27 @@ export function HarnessEditor() {
   // The shared harness is for platform administrators; an owner changes only their business.
   const [chosen, setScope] = useState<'shared' | 'business'>('shared');
   const scope = platform ? chosen : 'business';
-  const [loaded, setLoaded] = useState<{ defaults: Harness; shared: Obj } | null>(null);
-  const [error, setError] = useState('');
+  const q = useQuery({
+    queryKey: ['harness', business.id],
+    queryFn: async () => { const r = await loadHarness(); return { defaults: r.defaults, shared: (r.shared || {}) as Obj }; },
+    enabled: mode === 'live',
+  });
+  const loaded = q.data;
+  const error = errorText(q.error);
   const [draft, setDraft] = useState<Obj | null>(null);  // shared harness being edited
-  const [saving, setSaving] = useState(false);
+  const client = useQueryClient();
+  const saving = useMutation({
+    mutationFn: (d: Obj) => saveHarness(cleanHarness(d) as Partial<Harness>),
+    onSuccess: async ok => {
+      if (!ok) return;
+      await client.invalidateQueries({ queryKey: ['harness'] });
+      setDraft(null);
+    },
+  });
   const [preview, setPreview] = useState(false);
   const phoneOpen = usePhoneOpen();
 
-  const load = useCallback(() => {
-    setError('');
-    loadHarness().then(r => { setLoaded({ defaults: r.defaults, shared: (r.shared || {}) as Obj }); setDraft(null); }, e => setError((e as Error).message));
-  }, []);
-  useEffect(() => { if (mode === 'live') load(); }, [mode, load]);
+  const load = () => { setDraft(null); void q.refetch(); };
 
   if (mode !== 'live') return <Card><Empty icon={<Cpu />} title={t('harness.liveOnly')}>{t('harness.liveOnlyHelp')}</Empty></Card>;
   if (error) return <Card><Empty icon={<Cpu />} title={t('harness.cannotLoad')} action={<Button onClick={load}>{t('harness.retry')}</Button>}>{error}</Empty></Card>;
@@ -159,13 +170,7 @@ export function HarnessEditor() {
     if (Object.keys(h).length) x.config.harness = h; else delete x.config.harness;
   });
 
-  const save = async () => {
-    if (!draft) return;
-    setSaving(true);
-    const ok = await saveHarness(cleanHarness(draft) as Partial<Harness>);
-    setSaving(false);
-    if (ok) load();
-  };
+  const save = () => { if (draft) saving.mutate(draft); };
 
   return (
     <div className="grid grid-cols-1 gap-4 pb-16">
@@ -228,7 +233,7 @@ export function HarnessEditor() {
             draft ? 'opacity-100' : 'opacity-0 translate-y-2 pointer-events-none')}>
             <Badge tone="amber" dot pulse>{t('harness.unsavedShared')}</Badge>
             <Button variant="ghost" onClick={() => setDraft(null)}>{t('data.discard')}</Button>
-            <Button variant="primary" onClick={save} disabled={saving}><Save />{saving ? t('data.saving') : t('harness.saveShared')}</Button>
+            <Button variant="primary" onClick={save} disabled={saving.isPending}><Save />{saving.isPending ? t('data.saving') : t('harness.saveShared')}</Button>
           </div>
         </div>
       )}

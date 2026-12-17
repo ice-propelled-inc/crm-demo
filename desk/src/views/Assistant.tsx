@@ -1,9 +1,11 @@
 /* AI assistant: operation mode, routing, guardrails and customer notifications. */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AudioLines, Bell, Check, Cpu, Eye, MessagesSquare, Route, ScrollText, Sparkles, Timer as TimerIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp, canHandOff, firstResponder } from '@/store/app';
-import { loadVoice, saveSettings, type VoiceSettings } from '@/store/actions';
+import { useQuery } from '@tanstack/react-query';
+import { loadVoice, saveSettings } from '@/store/actions';
+import { errorText } from '@/lib/query';
 import { useI18n } from '@/i18n';
 import { useLabels, useRole } from '@/hooks';
 import { lower } from '@/lib/labels';
@@ -26,13 +28,9 @@ function VoiceCard() {
   const { t, fmt } = useI18n();
   const mode = useApp(s => s.mode);
   const business = useApp(s => s.business!.id);
-  const [v, setV] = useState<VoiceSettings | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (mode !== 'live') return;
-    setV(null); setError('');
-    loadVoice(business).then(setV, e => setError((e as Error).message));
-  }, [mode, business]);
+  const q = useQuery({ queryKey: ['voice', business], queryFn: () => loadVoice(business), enabled: mode === 'live' });
+  const v = q.data;
+  const error = errorText(q.error);
   const join = (...x: (string | number | null | undefined)[]) => x.filter(y => y !== null && y !== undefined && y !== '').join(' · ') || '—';
   const sec = (n?: number | null) => (n === null || n === undefined ? '—' : t('asst.sec', { n }));
   const rows: [string, string][] = v ? [

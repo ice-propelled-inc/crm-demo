@@ -16,11 +16,12 @@ import { useLabels, useSchedCtx } from '@/hooks';
 import { fieldValue, isChat, isUrgentReason, lower, reasonLabel, resourceField, statusLabel, taskTypeLabel } from '@/lib/labels';
 import { nearestSlots, serviceById, type SchedCtx } from '@/lib/schedule';
 import { cn } from '@/lib/cn';
-import { Avatar, Badge, Button, Card, CardHeader, Empty, LiveDot, PageHead, ProgressRing, Select, Tip, type Tone } from '@/components/ui';
+import { Avatar, Badge, Button, Card, CardHeader, Empty, LiveDot, PageHead, Select, Tip, type Tone } from '@/components/ui';
 import { Dots, Timer, useAutoScroll } from '@/components/phone/parts';
 import { Waveform } from '@/components/effects';
 import { STATUS_TONE } from './Overview';
 import { funnel } from '@/lib/funnel';
+import { ProgressRing } from '@/components/charts';
 import type { Call, CallState, Message, ScriptStep } from '@/types';
 
 const EMPTY_STATE = (id: string): CallState => ({ call_id: id, fields: {}, visitedStages: [], visitedSteps: [], suggestions: {} });

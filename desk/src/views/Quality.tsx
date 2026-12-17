@@ -4,7 +4,7 @@
  * or the newest scores when nothing is selected. */
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Gauge, ListChecks, Sparkles, X } from 'lucide-react';
-import { create } from 'zustand';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { callFn } from '@/live/api';
 import { useApp } from '@/store/app';
@@ -17,12 +17,22 @@ export const MAX_SCORE = 30;
 
 /** AI summaries of conversations (owner, on demand; backend function "quality", actions summarize / summaries). */
 interface Summary { call_id: string; summary: string; created_at: string }
-export const useSummaries = create<{ map: Record<string, Summary>; business: string | null }>()(() => ({ map: {}, business: null }));
-async function loadSummaries(business: string) {
-  try {
-    const r = await callFn<{ summaries: Summary[] }>('quality', { action: 'summaries', business });
-    useSummaries.setState({ business, map: Object.fromEntries(r.summaries.map(s => [s.call_id, s])) });
-  } catch (e) { toast.error((e as Error).message); }
+type SummaryMap = Record<string, Summary>;
+const summariesKey = (business: string) => ['summaries', business];
+/** The stored summaries of the business, by conversation id (loaded when `enabled`). */
+export function useSummaries(business: string, enabled: boolean): SummaryMap {
+  const q = useQuery({
+    queryKey: summariesKey(business),
+    queryFn: async () => Object.fromEntries((await callFn<{ summaries: Summary[] }>('quality', { action: 'summaries', business })).summaries.map(s => [s.call_id, s])) as SummaryMap,
+    enabled,
+  });
+  useErrorToast(q.error);
+  return q.data || {};
+}
+
+/** A load error shows once as a toast (the panel has no place for it). */
+function useErrorToast(e: Error | null) {
+  useEffect(() => { if (e) toast.error(e.message, { id: e.message }); }, [e]);
 }
 
 interface Score {
@@ -58,44 +68,40 @@ export function QualityPanel({ calls, selected, visible, onSelect }: {
   const { t, fmt } = useI18n();
   const business = useApp(s => s.business)!.id;
   const states = useApp(s => s.states);
-  const [scores, setScores] = useState<Record<string, Score>>({});
-  const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const client = useQueryClient();
 
-  const [summing, setSumming] = useState(false);
-  useEffect(() => { void loadSummaries(business); }, [business]);
-  const summarize = async () => {
-    setSumming(true);
-    try {
-      const r = await callFn<{ summaries: Summary[]; failed: { call_id: string; error: string }[] }>('quality', { action: 'summarize', business, call_ids: [...selected] });
-      useSummaries.setState(s => ({ map: { ...s.map, ...Object.fromEntries(r.summaries.map(x => [x.call_id, x])) } }));
+  useSummaries(business, true);
+  const summing = useMutation({
+    mutationFn: () => callFn<{ summaries: Summary[]; failed: { call_id: string; error: string }[] }>('quality', { action: 'summarize', business, call_ids: [...selected] }),
+    onSuccess: r => {
+      client.setQueryData<SummaryMap>(summariesKey(business), m => ({ ...m, ...Object.fromEntries(r.summaries.map(x => [x.call_id, x])) }));
       if (r.failed.length) toast.error(t('sum.failed', { n: r.failed.length, e: r.failed[0].error }));
       else toast.success(t('sum.done', { n: r.summaries.length }));
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setSumming(false);
-    }
-  };
+    },
+    onError: e => toast.error(e.message),
+  });
+  const summarize = () => summing.mutate();
 
-  useEffect(() => {
-    callFn<{ scores: Score[] }>('quality', { action: 'list', business })
-      .then(r => setScores(Object.fromEntries(r.scores.map(s => [s.call_id, s]))), e => toast.error((e as Error).message));
-  }, [business]);
+  const scoresKey = ['quality-scores', business];
+  const scoresQ = useQuery({
+    queryKey: scoresKey,
+    queryFn: async () => Object.fromEntries((await callFn<{ scores: Score[] }>('quality', { action: 'list', business })).scores.map(s => [s.call_id, s])) as Record<string, Score>,
+  });
+  useErrorToast(scoresQ.error);
+  const scores = useMemo(() => scoresQ.data || {}, [scoresQ.data]);
 
-  const score = async () => {
-    setBusy(true);
-    try {
-      const r = await callFn<{ scored: Score[]; failed: { call_id: string; error: string }[] }>('quality', { action: 'score', business, call_ids: [...selected] });
-      setScores(s => ({ ...s, ...Object.fromEntries(r.scored.map(x => [x.call_id, x])) }));
+  const scoring = useMutation({
+    mutationFn: () => callFn<{ scored: Score[]; failed: { call_id: string; error: string }[] }>('quality', { action: 'score', business, call_ids: [...selected] }),
+    onSuccess: r => {
+      client.setQueryData<Record<string, Score>>(scoresKey, s => ({ ...s, ...Object.fromEntries(r.scored.map(x => [x.call_id, x])) }));
       if (r.failed.length) toast.error(t('q.failed', { n: r.failed.length, e: r.failed[0].error }));
       else toast.success(t('q.done', { n: r.scored.length }));
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+    },
+    onError: e => toast.error(e.message),
+  });
+  const score = () => scoring.mutate();
+  const busy = scoring.isPending;
 
   const rows = useMemo(() => {
     const all = Object.values(scores).sort((a, b) => b.scored_at.localeCompare(a.scored_at));
@@ -114,8 +120,8 @@ export function QualityPanel({ calls, selected, visible, onSelect }: {
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="ghost" size="sm" onClick={() => onSelect(new Set(visible.slice(0, MAX_SCORE)))}><ListChecks />{t('q.selectShown')}</Button>
           {selected.size > 0 && <Button variant="ghost" size="sm" onClick={() => onSelect(new Set())}><X />{t('q.clear')}</Button>}
-          <Button size="sm" onClick={summarize} disabled={summing || !selected.size || selected.size > MAX_SCORE}>
-            <Sparkles />{summing ? t('sum.running') : t('sum.run', { n: selected.size })}
+          <Button size="sm" onClick={summarize} disabled={summing.isPending || !selected.size || selected.size > MAX_SCORE}>
+            <Sparkles />{summing.isPending ? t('sum.running') : t('sum.run', { n: selected.size })}
           </Button>
           <Button size="sm" onClick={score} disabled={busy || !selected.size || selected.size > MAX_SCORE}>
             <Gauge />{busy ? t('q.scoring') : t('q.score', { n: selected.size })}

@@ -4,6 +4,11 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 import { askPin, storage } from '@/store/ui';
 import { askLogin, authClient, useAuth } from '@/live/auth';
 
+/** A failed Edge Function call; `status` is the HTTP status when the function answered. */
+export class FnError extends Error {
+  constructor(message: string, readonly status?: number) { super(message); }
+}
+
 let pinPending: Promise<string | null> | null = null;
 
 // Several requests may get 401 at once (softphone token, phone line): ask for the PIN once.
@@ -42,7 +47,7 @@ export async function callFn<T = any>(name: string, body?: unknown, retried = fa
     askLogin();
   }
   const out = res ? await res.json().catch(() => ({})) : {};
-  throw new Error(out.error || (res ? `${name}: HTTP ${res.status}` : `${name}: ${error.message}`));
+  throw new FnError(out.error || (res ? `${name}: HTTP ${res.status}` : `${name}: ${error.message}`), res?.status);
 }
 
 export function loadScript(src: string) {

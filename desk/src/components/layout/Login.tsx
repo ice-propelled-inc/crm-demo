@@ -8,6 +8,12 @@ import type { Provider } from '@supabase/supabase-js';
 import { useApp } from '@/store/app';
 import { enabledProviders, mfaEnroll, mfaFactor, mfaVerify, signIn, signOut, useAuth } from '@/live/auth';
 import { useI18n } from '@/i18n';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+
+// 6 to 8 digits; spaces are allowed and removed.
+const codeForm = z.object({ code: z.string().transform(s => s.replace(/\s/g, '')).pipe(z.string().min(6)) });
 import { useRole } from '@/hooks';
 import { Avatar, Badge, Button, Card, Field, Input, Modal } from '@/components/ui';
 import { initials } from '@/lib/labels';
@@ -106,29 +112,26 @@ export function MfaDialog() {
   const open = mode === 'live' && pending;
   const [factor, setFactor] = useState<string | null>(null);
   const [enroll, setEnroll] = useState<{ id: string; qr: string; secret: string } | null>(null);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { register, handleSubmit, reset, setError, formState } = useForm({ resolver: zodResolver(codeForm), mode: 'onChange', defaultValues: { code: '' } });
+  const error = formState.errors.root?.message;
 
   useEffect(() => {
-    if (!open) { setFactor(null); setEnroll(null); setCode(''); setError(''); return; }
+    if (!open) { setFactor(null); setEnroll(null); reset(); return; }
     mfaFactor()
       .then(async id => { if (id) setFactor(id); else setEnroll(await mfaEnroll()); })
-      .catch(e => setError((e as Error).message));
-  }, [open]);
+      .catch(e => setError('root', { message: (e as Error).message }));
+  }, [open, reset, setError]);
 
   const id = factor || enroll?.id;
-  const confirm = async () => {
+  const confirm = handleSubmit(async v => {
     if (!id) return;
-    setBusy(true); setError('');
-    try { await mfaVerify(id, code); } catch (e) { setError(t('mfa.wrong', { e: (e as Error).message })); }
-    setBusy(false);
-  };
+    try { await mfaVerify(id, v.code); } catch (e) { setError('root', { message: t('mfa.wrong', { e: (e as Error).message }) }); }
+  });
 
   return (
     <Modal open={open} onOpenChange={() => { /* stays open until the code is confirmed or the user signs out */ }}
       title={t('mfa.title')} description={enroll ? t('mfa.enrollText') : t('mfa.text')}>
-      <form className="grid grid-cols-1 gap-3" onSubmit={e => { e.preventDefault(); confirm(); }}>
+      <form className="grid grid-cols-1 gap-3" onSubmit={confirm}>
         {enroll && (
           <div className="grid grid-cols-1 justify-items-center gap-2">
             <img src={enroll.qr} alt={t('mfa.qr')} className="size-44 rounded-lg bg-white p-2" />
@@ -136,14 +139,14 @@ export function MfaDialog() {
           </div>
         )}
         <Field label={t('mfa.code')}>
-          <Input inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} autoFocus
-            onChange={e => setCode(e.target.value)} placeholder="123456" className="font-mono tracking-widest" />
+          <Input inputMode="numeric" autoComplete="one-time-code" maxLength={8} autoFocus
+            {...register('code')} placeholder="123456" className="font-mono tracking-widest" />
         </Field>
         {error && <p className="text-[13px] text-rose-600">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => signOut()}><LogOut />{t('auth.signOut')}</Button>
-          <Button type="submit" variant="primary" disabled={busy || !id || code.replace(/\s/g, '').length < 6}>
-            <KeyRound />{busy ? t('mfa.checking') : t('mfa.confirm')}
+          <Button type="submit" variant="primary" disabled={formState.isSubmitting || !id || !formState.isValid}>
+            <KeyRound />{formState.isSubmitting ? t('mfa.checking') : t('mfa.confirm')}
           </Button>
         </div>
       </form>

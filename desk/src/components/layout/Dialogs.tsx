@@ -6,27 +6,33 @@ import { CFG } from '@/config';
 import { useApp } from '@/store/app';
 import { useUi } from '@/store/ui';
 import { useI18n } from '@/i18n';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { required } from '@/lib/forms';
+
+const pinForm = z.object({ pin: required });
 import { Button, Input, Modal, Segmented } from '@/components/ui';
 
 /** The backend answered 401: ask the presenter for the admin PIN. */
 export function PinDialog() {
   const { t } = useI18n();
   const req = useUi(s => s.pinRequest);
-  const [pin, setPin] = useState('');
-  useEffect(() => { if (req) setPin(''); }, [req]);
+  const { register, handleSubmit, reset, formState } = useForm({ resolver: zodResolver(pinForm), mode: 'onChange', defaultValues: { pin: '' } });
+  useEffect(() => { if (req) reset(); }, [req, reset]);
   return (
     <Modal open={Boolean(req)} onOpenChange={o => { if (!o) req?.resolve(null); }} title={t('pin.title')} description={t('pin.text')}>
       <form
         className="grid grid-cols-1 gap-3"
-        onSubmit={e => { e.preventDefault(); if (pin.trim()) req?.resolve(pin.trim()); }}
+        onSubmit={handleSubmit(v => req?.resolve(v.pin))}
       >
         <div className="relative">
           <KeyRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-          <Input autoFocus type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={e => setPin(e.target.value)} className="pl-9" aria-label={t('pin.title')} />
+          <Input autoFocus type="password" inputMode="numeric" autoComplete="off" {...register('pin')} className="pl-9" aria-label={t('pin.title')} />
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={() => req?.resolve(null)}>{t('common.cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={!pin.trim()}>{t('pin.submit')}</Button>
+          <Button variant="primary" type="submit" disabled={!formState.isValid}>{t('pin.submit')}</Button>
         </div>
       </form>
     </Modal>

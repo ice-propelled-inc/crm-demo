@@ -1,6 +1,7 @@
 /* Schedule logic, same rules as the backend (_shared/schedule.ts) and the original page. */
 import type { AgentConfig, Appointment, Resource, Schedule, Service } from '@/types';
-import { DAYS, addDays, bizNow, dateKey, nowMin, startOfDay, toMin } from './time';
+import { differenceInCalendarDays } from 'date-fns';
+import { DAYS, addDays, bizNow, dateKey, nowMin, parseDate, startOfDay, toMin } from './time';
 
 export interface SchedCtx { config: AgentConfig; schedule: Schedule; appointments: Record<string, Appointment> }
 
@@ -13,8 +14,7 @@ export const columnName = (c: SchedCtx, id: number) => c.schedule.columns?.find(
 export function onShift(doc: Resource, date: Date) {
   const cyc = doc.shift_cycle;
   if (!cyc) return true;
-  const [y, mo, da] = cyc.start.split('-').map(Number);
-  const n = Math.round((startOfDay(date).getTime() - new Date(y, mo - 1, da).getTime()) / 86400000);
+  const n = differenceInCalendarDays(date, parseDate(cyc.start));
   const len = cyc.on + cyc.off;
   return ((n % len) + len) % len < cyc.on;
 }

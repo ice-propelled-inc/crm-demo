@@ -1,6 +1,6 @@
 /* Overview: what the virtual manager did for the business — KPIs, activity, outcomes, and one-click demo actions. */
 import { CountUp } from '@/components/effects';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
   ArrowRight, Bot, CalendarCheck, Clock3, ListChecks, MessageSquareText, MessagesSquare, Phone, PhoneCall, PlayCircle, QrCode, Sparkles,
 } from 'lucide-react';
@@ -15,11 +15,8 @@ import { addDays, bizDate, bizNow, dateKey, fmtDuration, localIso, nowMin, parse
 import { cn } from '@/lib/cn';
 import { Avatar, Badge, Card, CardHeader, Empty, PageHead, type Tone } from '@/components/ui';
 import { funnel } from '@/lib/funnel';
+import { ActivityChart, FunnelChart } from '@/components/charts';
 import type { Call } from '@/types';
-
-/* Chart series colors (validated: categorical, both themes): AI-led violet, staff-led sky. */
-const AI = '#8b5cf6';
-const STAFF = '#0ea5e9';
 
 export const OUTCOME_TONE: Record<string, Tone> = {
   booked: 'green', rescheduled: 'teal', cancelled: 'red', handoff: 'amber', callback: 'amber', message: 'violet',
@@ -59,86 +56,6 @@ function TryTile({ icon, title, text, onClick, accent }: { icon: ReactNode; titl
         <span className="mt-0.5 block text-xs leading-relaxed text-muted">{text}</span>
       </span>
     </button>
-  );
-}
-
-/** Stacked columns: conversations per day, AI-led (bottom) and staff-led (top). */
-function ActivityChart({ days }: { days: { d: Date; ai: number; staff: number }[] }) {
-  const { t, fmt } = useI18n();
-  const [hover, setHover] = useState<number | null>(null);
-  const max = Math.max(1, ...days.map(x => x.ai + x.staff));
-  const step = max <= 4 ? 1 : max <= 10 ? 2 : max <= 20 ? 5 : Math.ceil(max / 4 / 5) * 5;
-  const top = Math.ceil((max + 0.5) / step) * step;   // headroom above the tallest column for its label
-  const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
-  const H = 168;
-
-  return (
-    <div>
-      <div className="mb-3 flex items-center gap-4 text-xs text-muted">
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[3px]" style={{ background: AI }} />{t('ov.legend.ai')}</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[3px]" style={{ background: STAFF }} />{t('ov.legend.staff')}</span>
-      </div>
-      <div className="relative flex gap-2" style={{ height: H + 24 }}>
-        {/* y axis */}
-        <div className="relative w-6 shrink-0 text-right text-[10.5px] text-muted tnum" style={{ height: H }}>
-          {ticks.map(v => <span key={v} className="absolute right-0 -translate-y-1/2" style={{ top: H - (v / top) * H }}>{v}</span>)}
-        </div>
-        <div className="relative min-w-0 flex-1">
-          {/* gridlines */}
-          <div className="absolute inset-x-0 top-0" style={{ height: H }} aria-hidden>
-            {ticks.map(v => (
-              <span key={v} className={cn('absolute inset-x-0 h-px', v === 0 ? 'bg-line-strong' : 'bg-line/70')} style={{ top: H - (v / top) * H }} />
-            ))}
-          </div>
-          <div className="relative flex h-full">
-            {days.map((x, i) => {
-              const total = x.ai + x.staff;
-              const hAi = (x.ai / top) * H;
-              const hSt = (x.staff / top) * H;
-              const gap = x.ai && x.staff ? 2 : 0;
-              return (
-                <div
-                  key={i}
-                  tabIndex={0}
-                  role="img"
-                  aria-label={`${fmt.shortDate(x.d)}: ${t('ov.legend.ai')} ${x.ai}, ${t('ov.legend.staff')} ${x.staff}`}
-                  onPointerEnter={() => setHover(i)}
-                  onPointerLeave={() => setHover(null)}
-                  onFocus={() => setHover(i)}
-                  onBlur={() => setHover(null)}
-                  className="group relative flex flex-1 flex-col items-center outline-none"
-                >
-                  <div className={cn('absolute inset-x-1 top-0 rounded-md transition-colors', hover === i && 'bg-surface-3/60')} style={{ height: H }} />
-                  <div className="relative flex w-full flex-col items-center justify-end" style={{ height: H }}>
-                    {total > 0 && <span className="mb-1 text-[11px] font-semibold text-fg-2 tnum">{total}</span>}
-                    <div className="flex w-[min(24px,60%)] flex-col">
-                      {x.staff > 0 && <span className="rounded-t-[4px]" style={{ height: Math.max(2, hSt - gap), background: STAFF, marginBottom: gap }} />}
-                      {x.ai > 0 && <span className={cn(!x.staff && 'rounded-t-[4px]')} style={{ height: Math.max(2, hAi), background: AI }} />}
-                    </div>
-                  </div>
-                  <span className={cn('mt-1.5 text-[10.5px] whitespace-nowrap tnum', dateKey(x.d) === dateKey(bizNow()) ? 'font-semibold text-fg' : 'text-muted')}>
-                    {fmt.weekdayShort(x.d)} {x.d.getDate()}
-                  </span>
-                  {hover === i && (
-                    <div className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 -translate-y-full rounded-lg border border-line bg-surface px-3 py-2 text-xs whitespace-nowrap shadow-pop" style={{ top: Math.max(0, H - hAi - hSt - 22) }}>
-                      <div className="mb-1 font-medium text-muted">{fmt.shortDate(x.d)}</div>
-                      <div className="flex items-center gap-2"><span className="h-0.5 w-3 rounded" style={{ background: AI }} /><b className="text-fg tnum">{x.ai}</b><span className="text-muted">{t('ov.legend.ai')}</span></div>
-                      <div className="flex items-center gap-2"><span className="h-0.5 w-3 rounded" style={{ background: STAFF }} /><b className="text-fg tnum">{x.staff}</b><span className="text-muted">{t('ov.legend.staff')}</span></div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-      {/* Table view for screen readers */}
-      <table className="sr-only">
-        <caption>{t('ov.activity')}</caption>
-        <thead><tr><th>{t('ov.day')}</th><th>{t('ov.legend.ai')}</th><th>{t('ov.legend.staff')}</th></tr></thead>
-        <tbody>{days.map((x, i) => <tr key={i}><td>{fmt.shortDate(x.d)}</td><td>{x.ai}</td><td>{x.staff}</td></tr>)}</tbody>
-      </table>
-    </div>
   );
 }
 
@@ -267,15 +184,8 @@ export function Overview() {
         <Card>
           <CardHeader title={t('ov.funnel')} />
           <div className="grid grid-cols-1 gap-2.5 px-4 pb-4">
-            {total ? s.funnel.map(x => (
-              <div key={x.id} className="grid grid-cols-[minmax(84px,30%)_minmax(0,1fr)_2.5rem] items-center gap-3">
-                <span className="truncate text-[13px] text-fg-2">{td(x.label)}</span>
-                <div className="h-3 rounded-full bg-surface-3">
-                  <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${(x.n / total) * 100}%` }} />
-                </div>
-                <span className="text-right text-[13px] font-semibold text-fg tnum">{x.n}</span>
-              </div>
-            )) : <div className="py-6 text-center text-[13px] text-muted">{t('ov.noData')}</div>}
+            {total ? <FunnelChart rows={s.funnel.map(x => ({ id: x.id, label: td(x.label), n: x.n }))} total={total} />
+              : <div className="py-6 text-center text-[13px] text-muted">{t('ov.noData')}</div>}
           </div>
         </Card>
         <Card>

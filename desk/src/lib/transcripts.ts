@@ -1,5 +1,7 @@
 /* Transcript export (Live, owner): every call and chat of a business for a period, as JSON (all of it) and as
  * Markdown (for reading or pasting into an LLM to analyse and improve the prompt). Data: admin action "transcripts". */
+import { format } from 'date-fns';
+import { TZDate } from '@date-fns/tz';
 import { callFn } from '@/live/api';
 
 export interface ExportCall {
@@ -40,13 +42,7 @@ export const loadTranscripts = (business: string, from: string, to: string) =>
 const SPEAKER = { ai: 'AI', caller: 'Customer', admin: 'Administrator', system: 'System' } as const;
 
 const inTz = (iso: string, tz: string, withDate = false) => {
-  const d = new Date(iso);
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit',
-      ...(withDate ? { year: 'numeric', month: '2-digit', day: '2-digit' } : {}),
-    }).format(d).replace(',', '');
-  } catch { return iso; }
+  try { return format(new TZDate(iso, tz), withDate ? 'yyyy-MM-dd HH:mm:ss' : 'HH:mm:ss'); } catch { return iso; }
 };
 
 const duration = (s: number | null) => s == null ? 'not ended' : `${Math.floor(s / 60)}m ${s % 60}s`;

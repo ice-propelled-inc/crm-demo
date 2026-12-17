@@ -1,4 +1,7 @@
-/* Date and time helpers. Booking times are business-local "YYYY-MM-DDTHH:MM" strings (no offset). */
+/* Date and time helpers on date-fns and @date-fns/tz. Booking times are business-local "YYYY-MM-DDTHH:MM" strings
+ * (no offset). */
+import { addDays as dfAddDays, format, intlFormatDistance, parseISO, startOfDay as dfStartOfDay } from 'date-fns';
+import { TZDate } from '@date-fns/tz';
 
 export const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 export const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -6,10 +9,12 @@ export const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export const pad = (n: number) => String(n).padStart(2, '0');
 export const toMin = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 export const fmtMin = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
-export const dateKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-export const parseDate = (s: string) => { const [y, m, d] = s.slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
-export const startOfDay = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
-export const addDays = (d: Date, n: number) => { const x = startOfDay(d); x.setDate(x.getDate() + n); return x; };
+export const dateKey = (d: Date) => format(d, 'yyyy-MM-dd');
+/** "YYYY-MM-DD..." → local midnight of that day. */
+export const parseDate = (s: string) => parseISO(s.slice(0, 10));
+export const startOfDay = (d: Date) => dfStartOfDay(d);
+/** The start of the day `n` days after the day of `d`. */
+export const addDays = (d: Date, n: number) => dfAddDays(dfStartOfDay(d), n);
 // The business time zone (agent-config.json clinic.timezone). Booking times are business-local, so "today" and "now"
 // must be the wall clock of the business, not of the computer that shows the desk (it can be in another time zone).
 let bizTz = '';
@@ -18,14 +23,9 @@ export const setBusinessTz = (tz?: string | null) => { bizTz = tz || ''; };
 export function bizDate(t: Date | string | number): Date {
   const n = new Date(t);
   if (!bizTz || isNaN(n.getTime())) return n;
-  try {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-      timeZone: bizTz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-    }).formatToParts(n).map(x => [x.type, x.value]));
-    return new Date(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
-  } catch {
-    return n;   // unknown time zone name: the computer clock
-  }
+  const z = new TZDate(n, bizTz);
+  if (isNaN(z.getTime())) return n;   // unknown time zone name: the computer clock
+  return new Date(z.getFullYear(), z.getMonth(), z.getDate(), z.getHours(), z.getMinutes(), z.getSeconds());
 }
 /** Now on the wall clock of the business. */
 export const bizNow = () => bizDate(new Date());
@@ -69,16 +69,7 @@ export function makeFmt(lang: Lang) {
     clock: (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }) : ''),
     clockSec: (d: Date) => d.toLocaleTimeString(loc, { hour12: false }),
     stamp: (iso?: string | null) => (iso ? new Date(iso).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''),
-    relative: (iso?: string | null) => {
-      if (!iso) return '';
-      const diff = (new Date(iso).getTime() - Date.now()) / 1000;
-      const rtf = new Intl.RelativeTimeFormat(loc, { numeric: 'auto' });
-      const abs = Math.abs(diff);
-      if (abs < 60) return rtf.format(Math.round(diff), 'second');
-      if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute');
-      if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
-      return rtf.format(Math.round(diff / 86400), 'day');
-    },
+    relative: (iso?: string | null) => (iso ? intlFormatDistance(new Date(iso), new Date(), { locale: loc, numeric: 'auto' }) : ''),
   };
 }
 export type Fmt = ReturnType<typeof makeFmt>;

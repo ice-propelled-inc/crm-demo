@@ -142,7 +142,8 @@ export function Conversations() {
   const dataMode = useApp(s => s.mode);
   const role = useRole();
   const canScore = dataMode === 'live' && role === 'owner';
-  const summaries = useSummaries(s => s.map);
+  const business = useApp(s => s.business!.id);
+  const summaries = useSummaries(business, canScore);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setSel(prev => {
     const next = new Set(prev);

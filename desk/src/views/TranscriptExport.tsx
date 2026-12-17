@@ -3,28 +3,38 @@
 import { useState } from 'react';
 import { FileJson, FileText, MessagesSquare } from 'lucide-react';
 import { toast } from 'sonner';
+import { subDays } from 'date-fns';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useApp } from '@/store/app';
+import { bizNow, dateKey } from '@/lib/time';
 import { useI18n } from '@/i18n';
 import { useRole } from '@/hooks';
 import { download, loadTranscripts, toMarkdown } from '@/lib/transcripts';
 import { Button, Card, CardHeader, Empty, Field, Input } from '@/components/ui';
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const periodForm = z.object({ from: day, to: day }).refine(v => v.from <= v.to, { path: ['to'] });
 
 export function TranscriptExport() {
   const { t } = useI18n();
   const mode = useApp(s => s.mode);
   const business = useApp(s => s.business)!;
   const owner = useRole() === 'owner';
-  const [from, setFrom] = useState(() => day(new Date(Date.now() - 29 * 86400000)));
-  const [to, setTo] = useState(() => day(new Date()));
+  const { register, handleSubmit, watch, formState } = useForm({
+    resolver: zodResolver(periodForm), mode: 'onChange',
+    defaultValues: { from: dateKey(subDays(bizNow(), 29)), to: dateKey(bizNow()) },
+  });
+  const [from, to] = watch(['from', 'to']);
   const [busy, setBusy] = useState<'md' | 'json' | null>(null);
 
   if (mode !== 'live') return <Card><Empty icon={<MessagesSquare />} title={t('harness.liveOnly')}>{t('tx.liveOnly')}</Empty></Card>;
   if (!owner) return <Card><Empty icon={<MessagesSquare />} title={t('users.ownerOnly')}>{t('tx.ownerOnly')}</Empty></Card>;
 
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) && from <= to;
-  const run = async (kind: 'md' | 'json') => {
+  const valid = formState.isValid;
+  const run = (kind: 'md' | 'json') => handleSubmit(async ({ from, to }) => {
     setBusy(kind);
     try {
       const x = await loadTranscripts(business.id, from, to);
@@ -37,15 +47,15 @@ export function TranscriptExport() {
     } finally {
       setBusy(null);
     }
-  };
+  })();
 
   return (
     <Card>
       <CardHeader icon={<MessagesSquare />} title={t('tx.title')} sub={t('tx.sub')} />
       <div className="grid grid-cols-1 gap-3 border-t border-line p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <Field label={t('tx.from')}><Input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} /></Field>
-          <Field label={t('tx.to')}><Input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} /></Field>
+          <Field label={t('tx.from')}><Input type="date" max={to} {...register('from', { deps: 'to' })} /></Field>
+          <Field label={t('tx.to')}><Input type="date" min={from} {...register('to', { deps: 'from' })} /></Field>
           <Button variant="primary" disabled={!valid || busy !== null} onClick={() => run('md')}>
             <FileText />{busy === 'md' ? t('tx.loading') : t('tx.markdown')}
           </Button>

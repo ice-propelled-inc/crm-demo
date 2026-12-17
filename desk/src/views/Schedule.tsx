@@ -3,12 +3,16 @@
    A click on a booking opens its details. A new booking pops in and fires confetti (lib/bookingReactions). */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, CalendarOff, ChevronLeft, ChevronRight, MessagesSquare, Plus, Save, Video } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { required } from '@/lib/forms';
 import { useApp } from '@/store/app';
 import { useUi } from '@/store/ui';
 import { useI18n } from '@/i18n';
 import { useLabels, useNow, useSchedCtx } from '@/hooks';
 import { bookedBlocks, busyBlocks, columnName, doctorById, isFree, serviceById, workRange, type SchedCtx } from '@/lib/schedule';
-import { addDays, bizNow, dateKey, DAYS, fmtMin, isToday, nowMin, startOfDay, toMin } from '@/lib/time';
+import { addDays, bizNow, dateKey, DAYS, fmtMin, isToday, nowMin, parseDate, startOfDay, toMin } from '@/lib/time';
 import { createBooking } from '@/store/actions';
 import { fieldValue, lower, resourceField, statusLabel } from '@/lib/labels';
 import { navigate } from '@/lib/router';
@@ -91,50 +95,51 @@ function NewBooking({ slot, onClose }: { slot: { lane: Lane; day: Date; m: numbe
   const { t, fmt } = useI18n();
   const L = useLabels();
   const ctx = useSchedCtx();
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [svc, setSvc] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { register, handleSubmit, reset, watch, formState } = useForm({
+    resolver: zodResolver(bookingForm), mode: 'onChange', defaultValues: { name: '', phone: '', service: '' },
+  });
+  const svc = watch('service');
   const services = useMemo(() => (ctx && slot
     ? ctx.config.services.filter(s => (slot.lane.service ? s.id === slot.lane.service : s.speciality === slot.lane.doc.speciality))
     : []), [ctx, slot]);
   // Reset the form only when a new slot opens (the service list is a new array on each render).
-  useEffect(() => { if (slot) { setName(''); setPhone(''); setSvc(services[0]?.id || ''); } }, [slot]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (slot) reset({ name: '', phone: '', service: services[0]?.id || '' }); }, [slot]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ctx) return null;
   const service = serviceById(ctx, svc);
   const dur = service?.duration_min || ctx.schedule.slot_step_min || 30;
   const free = slot ? isFree(ctx, slot.lane.doc, slot.day, slot.m, dur) : false;
-  const save = async () => {
+  const save = handleSubmit(async v => {
     if (!slot || !service) return;
-    setBusy(true);
     const d = dateKey(slot.day);
     const ok = await createBooking({
-      service_id: service.id, doctor_id: slot.lane.doc.id, name: name.trim(), phone: phone.trim(),
+      service_id: service.id, doctor_id: slot.lane.doc.id, name: v.name, phone: v.phone,
       start: `${d}T${fmtMin(slot.m)}:00`, end: `${d}T${fmtMin(slot.m + dur)}:00`,
     });
-    setBusy(false);
     if (ok) onClose();
-  };
+  });
   return (
     <Modal open={Boolean(slot)} onOpenChange={v => { if (!v) onClose(); }} title={t('book.new.title', { booking: L('booking') })}
       description={slot ? `${fmt.date(slot.day)} · ${fmt.time(slot.m)}–${fmt.time(slot.m + dur)} · ${slot.lane.doc.name}` : undefined}>
-      <form className="grid grid-cols-1 gap-3" onSubmit={e => { e.preventDefault(); void save(); }}>
-        <Field label={t('book.new.name')}><Input autoFocus value={name} onChange={e => setName(e.target.value)} /></Field>
-        <Field label={t('book.new.phone')}><Input value={phone} inputMode="tel" placeholder="+1 416 555 0123" className="font-mono" onChange={e => setPhone(e.target.value)} /></Field>
+      <form className="grid grid-cols-1 gap-3" onSubmit={save}>
+        <Field label={t('book.new.name')}><Input autoFocus {...register('name')} /></Field>
+        <Field label={t('book.new.phone')}><Input {...register('phone')} inputMode="tel" placeholder="+1 416 555 0123" className="font-mono" /></Field>
         <Field label={t('sched.d.service')}>
-          <Select value={svc} onChange={e => setSvc(e.target.value)} disabled={services.length < 2}>
+          <Select {...register('service')} disabled={services.length < 2}>
             {services.map(s => <option key={s.id} value={s.id}>{s.name} · {s.duration_min} {t('book.new.min')}</option>)}
           </Select>
         </Field>
         {!free && <p className="text-[12.5px] text-rose-600 dark:text-rose-300">{t('book.new.notFree')}</p>}
         <div className="mt-1 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" variant="primary" disabled={busy || !free || !service || !name.trim() || !phone.trim()}><Save />{t('book.new.save')}</Button>
+          <Button type="submit" variant="primary" disabled={formState.isSubmitting || !formState.isValid || !free || !service}><Save />{t('book.new.save')}</Button>
         </div>
       </form>
     </Modal>
   );
 }
+
+// The service is checked apart (`service` below): a disabled select gives no form value.
+const bookingForm = z.object({ name: required, phone: required, service: z.string().optional() });
 
 export function ScheduleView() {
   const { t, td, lang, fmt } = useI18n();
@@ -157,8 +162,7 @@ export function ScheduleView() {
   // A new booking: show its day, scroll to the card, confetti from its centre.
   useEffect(() => {
     if (!focus?.start) return;
-    const [y, mo, d] = focus.start.slice(0, 10).split('-').map(Number);
-    setDay(new Date(y, mo - 1, d));
+    setDay(parseDate(focus.start));
     const id = setTimeout(() => {
       const el = grid.current?.querySelector(`[data-appt="${CSS.escape(focus.id)}"]`) as HTMLElement | null;
       if (el) {

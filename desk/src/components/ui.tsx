@@ -2,7 +2,6 @@
 import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { Dialog as DialogPrimitive, Switch as SwitchPrimitive, ToggleGroup as ToggleGroupPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
 import { X } from 'lucide-react';
-import { motion } from 'motion/react';
 import { cn } from '@/lib/cn';
 
 export type Tone = 'gray' | 'green' | 'amber' | 'red' | 'violet' | 'sky' | 'teal';
@@ -171,9 +170,10 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
   return <textarea ref={ref} className={cn(control, 'min-h-[72px] py-2 leading-relaxed', className)} {...p} />;
 });
 
-export function Select({ className, children, ...p }: SelectHTMLAttributes<HTMLSelectElement>) {
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, children, ...p }, ref) {
   return (
     <select
+      ref={ref}
       className={cn(control, 'h-9 cursor-pointer appearance-none bg-[length:16px] bg-[right_8px_center] bg-no-repeat pr-8', className)}
       style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23879' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")" }}
       {...p}
@@ -181,7 +181,7 @@ export function Select({ className, children, ...p }: SelectHTMLAttributes<HTMLS
       {children}
     </select>
   );
-}
+});
 
 export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -279,25 +279,6 @@ export function Avatar({ text, seed, size = 32, className, icon }: { text: strin
       style={{ width: size, height: size, fontSize: Math.max(10, size * 0.36) }}
     >
       {icon || text}
-    </span>
-  );
-}
-
-export function ProgressRing({ value, size = 40, stroke = 4, tone = 'teal', children }: { value: number; size?: number; stroke?: number; tone?: Tone; children?: ReactNode }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const v = Math.max(0, Math.min(1, value));
-  const color: Record<Tone, string> = { gray: '#a1a1aa', green: '#10b981', amber: '#f59e0b', red: '#f43f5e', violet: '#8b5cf6', sky: '#0ea5e9', teal: '#14b8a6' };
-  return (
-    <span className="relative inline-grid place-items-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-3)" strokeWidth={stroke} />
-        <motion.circle
-          cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color[tone]} strokeWidth={stroke} strokeLinecap="round"
-          strokeDasharray={c} initial={false} animate={{ strokeDashoffset: c * (1 - v) }} transition={{ type: 'spring', bounce: 0, duration: 0.8 }}
-        />
-      </svg>
-      <span className="absolute inset-0 grid grid-cols-1 place-items-center text-[11px] font-semibold text-fg tnum">{children}</span>
     </span>
   );
 }
