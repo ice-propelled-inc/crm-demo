@@ -36,7 +36,7 @@ function Section({ icon, title, sub, right, children }: { icon: ReactNode; title
   return (
     <Card>
       <CardHeader icon={icon} title={title} sub={sub} right={right} />
-      <div className="grid gap-3 border-t border-line p-4">{children}</div>
+      <div className="grid grid-cols-1 gap-3 border-t border-line p-4">{children}</div>
     </Card>
   );
 }
@@ -50,7 +50,7 @@ export function AgentEditor() {
   const stages = c.funnel_stages.map(s => s.id);
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <Section icon={<BookText />} title={t('agent.intro')} sub={t('agent.introHelp')}>
         <Field label={t('agent.intro.phone')}>
           <Textarea rows={5} value={prompts.agent || ''} onChange={e => update(x => { x.config.prompts = { ...prompts, ...x.config.prompts, agent: e.target.value }; })} className="text-[12.5px]" />
@@ -66,7 +66,7 @@ export function AgentEditor() {
       <Section icon={<ShieldCheck />} title={t('agent.rules')} sub={t('agent.rulesHelp')}
         right={<AddButton onClick={() => update(x => { x.config.rules = { ...x.config.rules, [`rule_${Object.keys(x.config.rules).length + 1}`]: [] }; })} />}>
         {Object.entries(c.rules).map(([k, v]) => (
-          <div key={k} className="grid gap-1.5 rounded-xl border border-line bg-surface-2 p-3">
+          <div key={k} className="grid grid-cols-1 gap-1.5 rounded-xl border border-line bg-surface-2 p-3">
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">{k}</span>
               <Button variant="ghost" size="icon-sm" className="text-rose-600" aria-label={t('data.remove')} title={t('data.remove')}
@@ -93,7 +93,7 @@ export function AgentEditor() {
       <Section icon={<ScrollText />} title={t('agent.script')} sub={t('agent.scriptHelp')}
         right={<AddButton onClick={() => update(x => { x.config.script.push({ step: '', stage: stages[0] || '', say: '' }); })} />}>
         {c.script.map((s, i) => (
-          <div key={i} className="grid gap-2 rounded-xl border border-line bg-surface-2 p-3">
+          <div key={i} className="grid grid-cols-1 gap-2 rounded-xl border border-line bg-surface-2 p-3">
             <div className="flex flex-wrap items-center gap-2">
               <Input value={s.step} placeholder={t('agent.step')} onChange={e => update(x => { x.config.script[i].step = e.target.value.trim(); })} className="h-8 w-44 font-mono text-[12.5px]" />
               <Select value={s.stage} onChange={e => update(x => { x.config.script[i].stage = e.target.value; })} className="h-8 w-auto min-w-36">
@@ -103,7 +103,7 @@ export function AgentEditor() {
               <RowTools onUp={() => update(x => move(x.config.script, i, -1))} onDown={() => update(x => move(x.config.script, i, 1))}
                 onRemove={() => update(x => { x.config.script.splice(i, 1); })} />
             </div>
-            <div className="grid gap-2 @3xl:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 @3xl:grid-cols-2">
               <Textarea rows={2} value={s.say || s.goal || ''} placeholder={t('agent.say')} className="bg-surface text-[12.5px]"
                 onChange={e => update(x => { x.config.script[i].say = e.target.value; delete x.config.script[i].goal; })} />
               <Textarea rows={2} value={s.chat_say || ''} placeholder={t('agent.chatSay')} className="bg-surface text-[12.5px]"

@@ -98,11 +98,11 @@ export function Appointments() {
                 <li key={a.id} className={listRow}>
                   <div className="flex items-center gap-3">
                     {d ? (
-                      <span className="grid w-11 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 py-1 text-center leading-tight">
+                      <span className="grid grid-cols-1 w-11 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 py-1 text-center leading-tight">
                         <span className="text-[9.5px] font-semibold text-rose-600 uppercase dark:text-rose-400">{fmt.weekdayShort(d)}</span>
                         <span className="text-[15px] font-semibold text-fg tnum">{d.getDate()}</span>
                       </span>
-                    ) : <span className="grid size-11 place-items-center rounded-lg border border-dashed border-line-strong text-muted">—</span>}
+                    ) : <span className="grid grid-cols-1 size-11 place-items-center rounded-lg border border-dashed border-line-strong text-muted">—</span>}
                     <div className="min-w-0 text-[12.5px]">
                       <div className="whitespace-nowrap font-medium text-fg">{d ? fmt.dayMonth(d) : '—'}</div>
                       <div className="whitespace-nowrap text-muted tnum">{a.start ? fmt.time(Number(a.start.slice(11, 13)) * 60 + Number(a.start.slice(14, 16))) : ''}{a.end ? `–${fmt.time(Number(a.end.slice(11, 13)) * 60 + Number(a.end.slice(14, 16)))}` : ''}</div>

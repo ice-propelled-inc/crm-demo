@@ -13,7 +13,7 @@ import { Sidebar } from '@/components/layout/Sidebar';
 import { Topbar } from '@/components/layout/Topbar';
 import { IncomingCall } from '@/components/layout/IncomingCall';
 import { PinDialog, QrDialog } from '@/components/layout/Dialogs';
-import { Drawer } from '@/components/layout/Drawer';
+import { Sheet } from '@/components/layout/Sheet';
 import { PhoneDock } from '@/components/phone/PhoneDock';
 import { Overview } from '@/views/Overview';
 import { LiveView } from '@/views/Live';
@@ -52,9 +52,9 @@ function ViewSwitch({ view }: { view: View }) {
 function Splash({ error }: { error?: string | null }) {
   const { t } = useI18n();
   return (
-    <div className="grid h-dvh place-items-center bg-bg px-6">
+    <div className="grid grid-cols-1 h-dvh place-items-center bg-bg px-6">
       <div className="flex flex-col items-center gap-4 text-center">
-        <span className="grid size-14 place-items-center rounded-2xl vm-gradient text-white shadow-lg">
+        <span className="grid grid-cols-1 size-14 place-items-center rounded-2xl vm-gradient text-white shadow-lg">
           <AudioLines className={error ? 'size-7' : 'size-7 animate-pulse'} />
         </span>
         <div>
@@ -97,9 +97,9 @@ function Desk() {
       <aside className="vm-glass relative z-[1] hidden w-[252px] shrink-0 border-r border-line lg:block">
         <Sidebar />
       </aside>
-      <Drawer open={menu} onClose={closeMenu} side="left" label={t('nav.menu')} className="w-[min(288px,86vw)]">
+      <Sheet open={menu} onClose={closeMenu} side="left" label={t('nav.menu')} className="w-[min(288px,86vw)]">
         <Sidebar onNavigate={closeMenu} />
-      </Drawer>
+      </Sheet>
 
       <div className="relative z-[1] flex min-w-0 flex-1 flex-col">
         <Topbar onMenu={() => setMenu(true)} />
@@ -132,9 +132,9 @@ function Desk() {
           )}
         </AnimatePresence>
       ) : (
-        <Drawer open={phoneOpen} onClose={closePhone} side="right" label={t('phone.title')} className="w-[min(420px,100vw)]">
+        <Sheet open={phoneOpen} onClose={closePhone} side="right" label={t('phone.title')} className="w-[min(420px,100vw)]">
           <PhoneDock onClose={closePhone} />
-        </Drawer>
+        </Sheet>
       )}
 
       <AnimatePresence>

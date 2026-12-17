@@ -86,10 +86,10 @@ function EmptyLive() {
     <Card>
       <Empty
         icon={(
-          <span className="relative grid size-full place-items-center">
+          <span className="relative grid grid-cols-1 size-full place-items-center">
             <span className="vm-halo absolute inset-0 rounded-full bg-indigo/40" />
             <span className="vm-halo absolute inset-0 rounded-full bg-peach/30 [animation-delay:.9s]" />
-            <span className="relative grid size-full place-items-center rounded-full vm-gradient text-white"><AudioLines /></span>
+            <span className="relative grid grid-cols-1 size-full place-items-center rounded-full vm-gradient text-white"><AudioLines /></span>
           </span>
         )}
         title={t('live.empty.title')}
@@ -103,7 +103,7 @@ function EmptyLive() {
         {mode === 'demo' ? t('live.empty.demo') : t('live.empty.live')}
       </Empty>
       {mode === 'demo' && (
-        <div className="grid gap-2 px-4 pb-5 @2xl:grid-cols-2 @5xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 px-4 pb-5 @2xl:grid-cols-2 @5xl:grid-cols-4">
           {Replay.scenarios().map(sc => (
             <button
               key={sc.id}
@@ -111,7 +111,7 @@ function EmptyLive() {
               onClick={() => startScenario(sc.id)}
               className="group flex items-center gap-2.5 rounded-xl border border-line bg-surface-2 px-3 py-2.5 text-left text-[13px] font-medium text-fg transition hover:border-teal-500/50 hover:bg-surface"
             >
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-surface-3 text-fg-2 transition group-hover:bg-teal-600 group-hover:text-white">
+              <span className="grid grid-cols-1 size-7 shrink-0 place-items-center rounded-full bg-surface-3 text-fg-2 transition group-hover:bg-teal-600 group-hover:text-white">
                 {sc.channel === 'chat' || sc.id === 'chat' ? <MessageSquareText className="size-3.5" /> : <PlayCircle className="size-3.5" />}
               </span>
               <span className="min-w-0 flex-1 leading-snug">{scenarioLabel(sc, lang)}</span>
@@ -194,7 +194,7 @@ export function LiveView() {
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {head}
 
       {/* Conversation header */}
@@ -269,7 +269,7 @@ export function LiveView() {
         </div>
       </Card>
 
-      <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_300px] @6xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,1fr)_300px] @6xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* Transcript */}
         <Card className="flex min-h-0 flex-col">
           <CardHeader
@@ -292,7 +292,7 @@ export function LiveView() {
                 )}
               </div>
             ) : (
-              <div className="grid h-full place-items-center text-[13px] text-muted">{t('live.noMessages')}</div>
+              <div className="grid grid-cols-1 h-full place-items-center text-[13px] text-muted">{t('live.noMessages')}</div>
             )}
           </div>
           {chat && (
@@ -319,7 +319,7 @@ export function LiveView() {
         </Card>
 
         {/* Right column */}
-        <div className="grid content-start gap-4">
+        <div className="grid grid-cols-1 content-start gap-4">
           <Card>
             <CardHeader
               icon={<ClipboardList />}
@@ -333,12 +333,12 @@ export function LiveView() {
                 </span>
               }
             />
-            <dl className="grid gap-px border-t border-line">
+            <dl className="grid grid-cols-1 gap-px border-t border-line">
               {cfg.appointment_fields.map(f => {
                 const v = fieldValue(ctx, f.id, st.fields[f.id], lang);
                 return (
                   <div key={f.id} className="grid grid-cols-[18px_minmax(0,0.9fr)_minmax(0,1.1fr)] items-start gap-2 px-4 py-2">
-                    <span className={cn('mt-0.5 grid size-[18px] place-items-center rounded-full',
+                    <span className={cn('mt-0.5 grid grid-cols-1 size-[18px] place-items-center rounded-full',
                       v ? 'bg-mint text-white' : f.required ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : 'bg-surface-3 text-muted')}>
                       {v ? <Check className="size-3" strokeWidth={3} /> : <span className="text-[10px] font-bold">{f.required ? '!' : '–'}</span>}
                     </span>
@@ -360,7 +360,7 @@ export function LiveView() {
 
           <Card>
             <CardHeader icon={<Lightbulb />} title={t('live.suggestions')} right={<Badge tone="violet"><Bot />{t('live.aiAssist')}</Badge>} />
-            <div className="grid gap-2 border-t border-line p-3">
+            <div className="grid grid-cols-1 gap-2 border-t border-line p-3">
               {sg.warn && (
                 <div className="rounded-xl bg-coral/10 p-3 ring-1 ring-coral/25">
                   <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-rose-700 uppercase dark:text-rose-300"><TriangleAlert className="size-3.5" />{t('live.sg.handoff')}</div>

@@ -1,6 +1,7 @@
 /* Command palette (Ctrl+K / Cmd+K): go to a page, start a demo scenario, change the theme, the language and the
-   interface settings. Arrow keys move, Enter runs, Esc closes. */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+   interface settings. cmdk (the shadcn/ui Command) gives the search, the arrow keys and Enter; Radix Dialog gives Esc. */
+import { useEffect, useMemo, type ReactNode } from 'react';
+import { Command } from 'cmdk';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import {
   AudioLines, CalendarDays, CalendarCheck, ClipboardList, CornerDownLeft, Database, Languages, LayoutDashboard, ListChecks,
@@ -13,7 +14,6 @@ import { useI18n } from '@/i18n';
 import { useLabels, useRole } from '@/hooks';
 import { navigate, type View } from '@/lib/router';
 import { Replay, scenarioLabel } from '@/demo/replay';
-import { cn } from '@/lib/cn';
 
 interface Item { id: string; group: string; label: string; icon: ReactNode; hint?: string; run: () => void }
 
@@ -24,9 +24,6 @@ export function CommandPalette() {
   const { theme, setTheme, setLang, setPhoneOpen, autoOpenBooking, setAutoOpenBooking, fx, setFx } = useUi();
   const mode = useApp(s => s.mode);
   const role = useRole();
-  const [q, setQ] = useState('');
-  const [sel, setSel] = useState(0);
-  const list = useRef<HTMLDivElement>(null);
   const close = () => useUi.setState({ cmdkOpen: false });
 
   // Ctrl+K / Cmd+K anywhere on the desk.
@@ -37,7 +34,6 @@ export function CommandPalette() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
-  useEffect(() => { if (open) { setQ(''); setSel(0); } }, [open]);
 
   const items = useMemo<Item[]>(() => {
     const go = (v: View) => () => navigate(v);
@@ -71,72 +67,52 @@ export function CommandPalette() {
     return out;
   }, [t, L, lang, mode, role, theme, autoOpenBooking, fx, setTheme, setLang, setPhoneOpen, setAutoOpenBooking, setFx]);
 
-  const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return s ? items.filter(i => `${i.label} ${i.group}`.toLowerCase().includes(s)) : items;
-  }, [items, q]);
-  useEffect(() => { setSel(0); }, [q]);
-  useEffect(() => { list.current?.querySelector(`[data-i="${sel}"]`)?.scrollIntoView({ block: 'nearest' }); }, [sel]);
+  const groups = useMemo(() => {
+    const m = new Map<string, Item[]>();
+    for (const i of items) m.set(i.group, [...(m.get(i.group) || []), i]);
+    return [...m];
+  }, [items]);
+  const run = (i: Item) => { close(); i.run(); };
 
-  const run = (i: Item | undefined) => { if (!i) return; close(); i.run(); };
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setSel(v => Math.min(shown.length - 1, v + 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setSel(v => Math.max(0, v - 1)); }
-    else if (e.key === 'Enter') { e.preventDefault(); run(shown[sel]); }
-  };
-
-  let lastGroup = '';
   return (
     <DialogPrimitive.Root open={open} onOpenChange={v => useUi.setState({ cmdkOpen: v })}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[80] bg-black/40 backdrop-blur-sm" />
-        <DialogPrimitive.Content
-          onKeyDown={onKey}
-          className="vm-glass fixed top-[14vh] left-1/2 z-[81] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border border-line shadow-pop outline-none"
-        >
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
+        <DialogPrimitive.Content className="vm-glass fixed top-[max(1rem,14vh)] left-1/2 z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border border-line shadow-pop outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95">
           <DialogPrimitive.Title className="sr-only">{t('cmdk.title')}</DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">{t('cmdk.hint')}</DialogPrimitive.Description>
-          <div className="flex items-center gap-2.5 border-b border-line px-4">
-            <Search className="size-4 shrink-0 text-muted" />
-            <input
-              autoFocus
-              value={q}
-              onChange={e => setQ(e.target.value)}
-              placeholder={t('cmdk.placeholder')}
-              role="combobox"
-              aria-expanded="true"
-              aria-controls="cmdk-list"
-              aria-activedescendant={shown[sel] ? `cmdk-${shown[sel].id}` : undefined}
-              className="h-12 min-w-0 flex-1 bg-transparent text-[14.5px] text-fg outline-none placeholder:text-muted"
-            />
-            <kbd className="rounded-md border border-line px-1.5 py-0.5 text-[11px] text-muted">Esc</kbd>
-          </div>
-          <div ref={list} id="cmdk-list" role="listbox" className="max-h-[min(420px,60vh)] overflow-y-auto p-1.5">
-            {shown.length === 0 && <div className="px-3 py-6 text-center text-[13px] text-muted">{t('cmdk.empty')}</div>}
-            {shown.map((i, n) => {
-              const head = i.group !== lastGroup ? (lastGroup = i.group) : null;
-              return (
-                <div key={i.id}>
-                  {head && <div className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">{head}</div>}
-                  <div
-                    id={`cmdk-${i.id}`}
-                    data-i={n}
-                    role="option"
-                    aria-selected={n === sel}
-                    onMouseMove={() => setSel(n)}
-                    onClick={() => run(i)}
-                    className={cn('flex h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] [&_svg]:size-4',
-                      n === sel ? 'bg-peach text-brand-fg' : 'text-fg-2')}
-                  >
-                    <span className={n === sel ? 'text-brand-fg' : 'text-muted'}>{i.icon}</span>
-                    <span className="min-w-0 flex-1 truncate font-medium">{i.label}</span>
-                    {i.hint && <span className={cn('text-xs', n === sel ? 'text-brand-fg/80' : 'text-muted')}>{i.hint}</span>}
-                    {n === sel && <CornerDownLeft className="opacity-70" />}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <Command loop className="flex flex-col">
+            <div className="flex items-center gap-2.5 border-b border-line px-4">
+              <Search className="size-4 shrink-0 text-muted" />
+              <Command.Input
+                autoFocus
+                placeholder={t('cmdk.placeholder')}
+                className="h-12 min-w-0 flex-1 bg-transparent text-[14.5px] text-fg outline-none placeholder:text-muted"
+              />
+              <kbd className="hidden rounded-md border border-line px-1.5 py-0.5 text-[11px] text-muted sm:block">Esc</kbd>
+            </div>
+            <Command.List className="max-h-[min(420px,60dvh)] overflow-y-auto overscroll-contain p-1.5">
+              <Command.Empty className="px-3 py-6 text-center text-[13px] text-muted">{t('cmdk.empty')}</Command.Empty>
+              {groups.map(([group, list]) => (
+                <Command.Group key={group} heading={group}
+                  className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted [&_[cmdk-group-heading]]:uppercase">
+                  {list.map(i => (
+                    <Command.Item
+                      key={i.id}
+                      value={`${i.label} ${group}`}
+                      onSelect={() => run(i)}
+                      className="group/item flex h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-fg-2 data-[selected=true]:bg-peach data-[selected=true]:text-brand-fg [&_svg]:size-4"
+                    >
+                      <span className="text-muted group-data-[selected=true]/item:text-brand-fg">{i.icon}</span>
+                      <span className="min-w-0 flex-1 truncate font-medium">{i.label}</span>
+                      {i.hint && <span className="text-xs text-muted group-data-[selected=true]/item:text-brand-fg/80">{i.hint}</span>}
+                      <CornerDownLeft className="hidden opacity-70 group-data-[selected=true]/item:block" />
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              ))}
+            </Command.List>
+          </Command>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

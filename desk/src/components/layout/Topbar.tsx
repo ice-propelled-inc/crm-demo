@@ -32,12 +32,12 @@ function ModeMenu() {
         </DropdownMenu.Trigger>
       </Tip>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="start" sideOffset={6} className="z-[60] w-72 rounded-xl border border-line bg-surface p-1.5 shadow-pop">
+        <DropdownMenu.Content align="start" sideOffset={6} className="z-50 w-72 rounded-xl border border-line bg-surface p-1.5 shadow-pop">
           <div className="px-2 pt-1 pb-1.5 text-[11.5px] font-semibold tracking-wide text-muted uppercase">{t('asst.mode')}</div>
           {MODES.map(id => (
             <DropdownMenu.Item key={id} disabled={!owner} onSelect={() => { if (id !== current) saveSettings({ operation_mode: id }); }}
               className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2 outline-none data-[disabled]:cursor-default data-[highlighted]:bg-surface-3">
-              <span className={cn('mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-2', id === current ? 'border-teal-600 bg-teal-600 text-white' : 'border-line-strong')}>
+              <span className={cn('mt-0.5 grid grid-cols-1 size-4 shrink-0 place-items-center rounded-full border-2', id === current ? 'border-teal-600 bg-teal-600 text-white' : 'border-line-strong')}>
                 {id === current && <Check className="size-2.5" strokeWidth={3} />}
               </span>
               <span className="min-w-0">

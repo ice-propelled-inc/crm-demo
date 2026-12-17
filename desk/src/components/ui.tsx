@@ -1,6 +1,6 @@
 /* Small design-system components (buttons, badges, cards, inputs, dialogs, tooltips). */
-import { forwardRef, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
-import { Dialog as DialogPrimitive, Switch as SwitchPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
+import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { Dialog as DialogPrimitive, Switch as SwitchPrimitive, ToggleGroup as ToggleGroupPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
 import { X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '@/lib/cn';
@@ -99,7 +99,7 @@ export function Card({ className, children, as: As = 'section' }: { className?: 
 export function CardHeader({ title, icon, right, sub, className }: { title: ReactNode; icon?: ReactNode; right?: ReactNode; sub?: ReactNode; className?: string }) {
   return (
     <div className={cn('flex items-center gap-2.5 px-4 pt-3.5 pb-2.5', className)}>
-      {icon && <span className="grid size-7 place-items-center rounded-lg bg-surface-3 text-fg-2 [&_svg]:size-4">{icon}</span>}
+      {icon && <span className="grid grid-cols-1 size-7 place-items-center rounded-lg bg-surface-3 text-fg-2 [&_svg]:size-4">{icon}</span>}
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-[13.5px] font-semibold tracking-tight text-fg">{title}</h2>
         {sub && <div className="truncate text-xs text-muted">{sub}</div>}
@@ -115,7 +115,7 @@ export function PageHead({ title, sub, actions, icon }: { title: ReactNode; sub?
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
-        {icon && <span className="grid size-10 place-items-center rounded-xl border border-line bg-surface text-fg-2 shadow-card [&_svg]:size-5">{icon}</span>}
+        {icon && <span className="grid grid-cols-1 size-10 place-items-center rounded-xl border border-line bg-surface text-fg-2 shadow-card [&_svg]:size-5">{icon}</span>}
         <div className="min-w-0">
           <h1 className="text-[26px] leading-tight font-bold tracking-[-0.5px] text-fg">{title}</h1>
           {sub && <p className="mt-0.5 text-[13px] text-muted">{sub}</p>}
@@ -128,38 +128,34 @@ export function PageHead({ title, sub, actions, icon }: { title: ReactNode; sub?
 
 /* ---------- Segmented control ---------- */
 
+/** One choice of a few (Radix ToggleGroup, single). A click on the selected item changes nothing. */
 export function Segmented<T extends string>({ value, options, onChange, size = 'md', className }: {
   value: T; options: { value: T; label: ReactNode; icon?: ReactNode; title?: string; disabled?: boolean }[];
   onChange: (v: T) => void; size?: 'sm' | 'md'; className?: string;
 }) {
-  const id = useId();
   return (
-    <div role="radiogroup" className={cn('relative inline-flex rounded-lg border border-line bg-surface-2 p-0.5', className)}>
-      {options.map(o => {
-        const active = o.value === value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            title={o.title}
-            disabled={o.disabled}
-            onClick={() => onChange(o.value)}
-            className={cn(
-              'relative z-0 inline-flex items-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-40 [&_svg]:size-3.5',
-              size === 'sm' ? 'h-6 px-2 text-xs' : 'h-7 px-2.5 text-[13px]',
-              active ? 'text-fg' : 'text-muted hover:text-fg',
-            )}
-          >
-            {active && (
-              <motion.span layoutId={`seg-${id}`} className="absolute inset-0 -z-10 rounded-md bg-surface shadow-sm ring-1 ring-line" transition={{ type: 'spring', bounce: 0.15, duration: 0.35 }} />
-            )}
-            {o.icon}{o.label}
-          </button>
-        );
-      })}
-    </div>
+    <ToggleGroupPrimitive.Root
+      type="single"
+      value={value}
+      onValueChange={v => { if (v && v !== value) onChange(v as T); }}
+      className={cn('relative inline-flex rounded-lg border border-line bg-surface-2 p-0.5', className)}
+    >
+      {options.map(o => (
+        <ToggleGroupPrimitive.Item
+          key={o.value}
+          value={o.value}
+          title={o.title}
+          disabled={o.disabled}
+          className={cn(
+            'inline-flex shrink-0 items-center gap-1.5 rounded-md font-medium whitespace-nowrap text-muted transition-[color,background-color,box-shadow] hover:text-fg disabled:opacity-40 [&_svg]:size-3.5',
+            'data-[state=on]:bg-surface data-[state=on]:text-fg data-[state=on]:shadow-sm data-[state=on]:ring-1 data-[state=on]:ring-line',
+            size === 'sm' ? 'h-6 px-2 text-xs' : 'h-7 px-2.5 text-[13px]',
+          )}
+        >
+          {o.icon}{o.label}
+        </ToggleGroupPrimitive.Item>
+      ))}
+    </ToggleGroupPrimitive.Root>
   );
 }
 
@@ -189,7 +185,7 @@ export function Select({ className, children, ...p }: SelectHTMLAttributes<HTMLS
 
 export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <label className={cn('grid gap-1.5', className)}>
+    <label className={cn('grid grid-cols-1 gap-1.5', className)}>
       <span className="text-xs font-medium text-muted">{label}</span>
       {children}
       {hint && <span className="text-xs text-muted">{hint}</span>}
@@ -219,7 +215,7 @@ export function Tip({ content, children, side = 'top' }: { content?: ReactNode; 
     <TooltipPrimitive.Root delayDuration={250}>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
-        <TooltipPrimitive.Content side={side} sideOffset={6} className="z-[70] max-w-xs rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs leading-snug text-white shadow-pop dark:bg-zinc-100 dark:text-zinc-900">
+        <TooltipPrimitive.Content side={side} sideOffset={6} className="z-50 max-w-xs rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs leading-snug text-white shadow-pop dark:bg-zinc-100 dark:text-zinc-900">
           {content}
         </TooltipPrimitive.Content>
       </TooltipPrimitive.Portal>
@@ -236,8 +232,8 @@ export function Modal({ open, onOpenChange, title, description, children, classN
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[80] bg-zinc-950/40 backdrop-blur-[2px] data-[state=open]:animate-in" />
-        <DialogPrimitive.Content className={cn('fixed top-1/2 left-1/2 z-[81] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-line bg-surface p-5 shadow-pop outline-none', className)}>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
+        <DialogPrimitive.Content className={cn('fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-surface p-5 shadow-pop outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95', className)}>
           <div className="mb-3 flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <DialogPrimitive.Title className="text-base font-semibold tracking-tight text-fg">{title}</DialogPrimitive.Title>
@@ -261,7 +257,7 @@ export function Modal({ open, onOpenChange, title, description, children, classN
 export function Empty({ icon, title, children, action, className }: { icon?: ReactNode; title: ReactNode; children?: ReactNode; action?: ReactNode; className?: string }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      {icon && <div className="mb-4 grid size-12 place-items-center rounded-2xl border border-line bg-surface-2 text-muted [&_svg]:size-6">{icon}</div>}
+      {icon && <div className="mb-4 grid grid-cols-1 size-12 place-items-center rounded-2xl border border-line bg-surface-2 text-muted [&_svg]:size-6">{icon}</div>}
       <div className="text-[15px] font-semibold text-fg">{title}</div>
       {children && <div className="mt-1 max-w-sm text-[13px] leading-relaxed text-muted">{children}</div>}
       {action && <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div>}
@@ -301,7 +297,7 @@ export function ProgressRing({ value, size = 40, stroke = 4, tone = 'teal', chil
           strokeDasharray={c} initial={false} animate={{ strokeDashoffset: c * (1 - v) }} transition={{ type: 'spring', bounce: 0, duration: 0.8 }}
         />
       </svg>
-      <span className="absolute inset-0 grid place-items-center text-[11px] font-semibold text-fg tnum">{children}</span>
+      <span className="absolute inset-0 grid grid-cols-1 place-items-center text-[11px] font-semibold text-fg tnum">{children}</span>
     </span>
   );
 }

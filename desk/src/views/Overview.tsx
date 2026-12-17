@@ -35,7 +35,7 @@ function Kpi({ icon, label, value, sub, tone = 'gray' }: { icon: ReactNode; labe
   return (
     <Card className="p-4">
       <div className="flex items-center gap-2.5">
-        <span className={cn('grid size-8 place-items-center rounded-lg [&_svg]:size-4', ring[tone])}>{icon}</span>
+        <span className={cn('grid grid-cols-1 size-8 place-items-center rounded-lg [&_svg]:size-4', ring[tone])}>{icon}</span>
         <span className="text-[12.5px] font-medium text-muted">{label}</span>
       </div>
       <div className="mt-3 text-[28px] leading-none font-bold tracking-tight text-fg tnum">{/^\d+%?$/.test(value) ? <CountUp value={parseInt(value, 10)} suffix={value.endsWith('%') ? '%' : ''} /> : value}</div>
@@ -51,7 +51,7 @@ function TryTile({ icon, title, text, onClick, accent }: { icon: ReactNode; titl
       onClick={onClick}
       className="group flex items-start gap-3 rounded-xl border border-line bg-surface/80 p-3.5 text-left shadow-card backdrop-blur transition hover:-translate-y-px hover:border-line-strong hover:shadow-pop focus-visible:ring-2 focus-visible:ring-teal-500/40 focus-visible:outline-none"
     >
-      <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl text-white shadow-sm [&_svg]:size-5', accent)}>{icon}</span>
+      <span className={cn('grid grid-cols-1 size-10 shrink-0 place-items-center rounded-xl text-white shadow-sm [&_svg]:size-5', accent)}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1 text-[13.5px] font-semibold text-fg">
           {title}<ArrowRight className="size-3.5 -translate-x-1 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" />
@@ -206,7 +206,7 @@ export function Overview() {
   const outcomeName = (o: string) => (o ? tk(`outcome.${o}`, o) : t('ov.outcome.none'));
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <PageHead
         title={t('ov.title')}
         sub={t('ov.sub', { name: config.clinic.name })}
@@ -221,7 +221,7 @@ export function Overview() {
           <Sparkles className="size-4 text-violet-500" />
           <h2 className="text-[15px] font-semibold tracking-tight text-fg">{t('ov.try')}</h2>
         </div>
-        <div className="relative grid gap-2.5 @2xl:grid-cols-2 @5xl:grid-cols-4">
+        <div className="relative grid grid-cols-1 gap-2.5 @2xl:grid-cols-2 @5xl:grid-cols-4">
           <TryTile icon={<PhoneCall />} accent="bg-gradient-to-br from-emerald-400 to-teal-600" title={t('ov.try.call')} text={t('ov.try.callText')} onClick={() => openPhone('call')} />
           <TryTile icon={<MessageSquareText />} accent="bg-gradient-to-br from-violet-400 to-indigo-600" title={t('ov.try.chat')} text={t('ov.try.chatText')} onClick={() => openPhone('chat')} />
           {mode === 'demo' && <TryTile icon={<PlayCircle />} accent="bg-gradient-to-br from-amber-400 to-orange-500" title={t('ov.try.scenario')} text={t('ov.try.scenarioText')} onClick={() => openPhone('demo')} />}
@@ -240,7 +240,7 @@ export function Overview() {
           sub={s.urgent ? t('ov.kpi.urgent', { n: s.urgent }) : s.open ? undefined : t('ov.kpi.none')} />
       </div>
 
-      <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Card>
           <CardHeader title={t('ov.activity')} right={s.avg ? <Badge><Clock3 />{t('ov.kpi.avg')}: {fmtDuration(s.avg)}</Badge> : undefined} />
           <div className="px-4 pb-4">
@@ -249,7 +249,7 @@ export function Overview() {
         </Card>
         <Card>
           <CardHeader title={t('ov.outcomes')} />
-          <div className="grid gap-3 px-4 pb-4">
+          <div className="grid grid-cols-1 gap-3 px-4 pb-4">
             {s.outcomes.length ? s.outcomes.map(([o, n]) => (
               <div key={o || 'none'} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
                 <span className="truncate text-[13px] text-fg-2">{outcomeName(o)}</span>
@@ -263,10 +263,10 @@ export function Overview() {
         </Card>
       </div>
 
-      <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Card>
           <CardHeader title={t('ov.funnel')} />
-          <div className="grid gap-2.5 px-4 pb-4">
+          <div className="grid grid-cols-1 gap-2.5 px-4 pb-4">
             {total ? s.funnel.map(x => (
               <div key={x.id} className="grid grid-cols-[minmax(84px,30%)_minmax(0,1fr)_2.5rem] items-center gap-3">
                 <span className="truncate text-[13px] text-fg-2">{td(x.label)}</span>
@@ -301,7 +301,7 @@ export function Overview() {
         </Card>
       </div>
 
-      <div className="grid gap-4 @2xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
         <Card>
           <CardHeader title={t('ov.recent')} right={total ? <a href="#/conversations" className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400">{t('ov.viewAll')}</a> : undefined} />
           <ul className="px-2 pb-2">
@@ -341,7 +341,7 @@ export function Overview() {
               const doc = ctx && a.doctor_id ? doctorById(ctx, a.doctor_id) : undefined;
               return (
                 <li key={a.id} className="flex items-center gap-3 rounded-xl px-2 py-2">
-                  <span className="grid w-12 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 py-1 text-center leading-tight">
+                  <span className="grid grid-cols-1 w-12 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 py-1 text-center leading-tight">
                     <span className="text-[10px] font-semibold text-rose-600 uppercase dark:text-rose-400">{fmt.weekdayShort(parseDate(a.start!))}</span>
                     <span className="text-[15px] font-semibold text-fg tnum">{Number(a.start!.slice(8, 10))}</span>
                   </span>

@@ -42,7 +42,7 @@ export function TranscriptExport() {
   return (
     <Card>
       <CardHeader icon={<MessagesSquare />} title={t('tx.title')} sub={t('tx.sub')} />
-      <div className="grid gap-3 border-t border-line p-4">
+      <div className="grid grid-cols-1 gap-3 border-t border-line p-4">
         <div className="flex flex-wrap items-end gap-3">
           <Field label={t('tx.from')}><Input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} /></Field>
           <Field label={t('tx.to')}><Input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} /></Field>

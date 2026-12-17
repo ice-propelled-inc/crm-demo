@@ -705,3 +705,16 @@ The tab shows only when `config.catalog` exists. The `data` action checks the na
 - The cursor glow (`.vm-spot`), the 3D tilt (`.vm-tilt`) and the button ripple can be turned off in Ctrl+K →
   Settings. The choice is in localStorage (`vm.fx.spot`, `vm.fx.tilt`, `vm.fx.ripple`); an effect that is off puts
   the class `vm-fx-no-<name>` on `<html>`. Hover colours stay.
+
+### 10.24 Phone and computer layout
+
+- The desk uses shadcn/ui patterns on Radix UI and Tailwind CSS. There are no self-made pop-up parts:
+  - Side panels (the menu and the customer phone on a narrow screen): `components/layout/Sheet.tsx`, a Radix Dialog
+    with the slide classes of `tw-animate-css`. Radix gives the focus trap, Esc, the scroll lock and the portal.
+  - Segmented switches: Radix ToggleGroup (single). A click on the selected item changes nothing.
+  - Command palette: `cmdk` in a Radix Dialog.
+- Layers: page parts up to `z-45` (the incoming call banner), every Radix pop-up `z-50`. The pop-up that opens last
+  is on top. Before this, the business menu (`z-60`) opened under the mobile menu panel (`z-61`) and could not be seen.
+- Each grid has a base `grid-cols-1` (Tailwind 4: `minmax(0, 1fr)`). Without it, a long title or a `truncate` line
+  made the column wider than a phone screen (Overview, Business data, Users).
+- Checked widths: 375 (phone), 1024 and 1280 (computer).

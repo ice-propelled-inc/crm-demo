@@ -17,7 +17,7 @@ export function PinDialog() {
   return (
     <Modal open={Boolean(req)} onOpenChange={o => { if (!o) req?.resolve(null); }} title={t('pin.title')} description={t('pin.text')}>
       <form
-        className="grid gap-3"
+        className="grid grid-cols-1 gap-3"
         onSubmit={e => { e.preventDefault(); if (pin.trim()) req?.resolve(pin.trim()); }}
       >
         <div className="relative">
@@ -75,7 +75,7 @@ export function QrDialog() {
 
   return (
     <Modal open={open} onOpenChange={setOpen} title={t('phone.qr.title')} description={t('phone.qr.text')} className="max-w-[420px]">
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <Segmented<'call' | 'chat'>
           value={target}
           onChange={setTarget}
@@ -85,7 +85,7 @@ export function QrDialog() {
             { value: 'chat', label: t('phone.tab.chat'), icon: <MessageSquareText /> },
           ]}
         />
-        <div className="mx-auto grid w-full max-w-[260px] place-items-center rounded-2xl border border-peach/40 bg-white p-3 shadow-[0_0_0_6px_color-mix(in_oklab,var(--peach)_12%,transparent),0_18px_50px_-10px_var(--peach)]">
+        <div className="mx-auto grid grid-cols-1 w-full max-w-[260px] place-items-center rounded-2xl border border-peach/40 bg-white p-3 shadow-[0_0_0_6px_color-mix(in_oklab,var(--peach)_12%,transparent),0_18px_50px_-10px_var(--peach)]">
           {svg
             ? <div className="aspect-square w-full [&>svg]:h-full [&>svg]:w-full" role="img" aria-label={`QR · ${name || ''}`} dangerouslySetInnerHTML={{ __html: svg }} />
             : <div className="aspect-square w-full vm-skeleton rounded-xl" />}

@@ -88,9 +88,9 @@ function Value({ f, value, disabled, onChange }: { f: FieldDef; value: unknown; 
     const list = ((value as SilenceReaction[] | undefined) || []);
     const set = (fn: (l: SilenceReaction[]) => void) => { const l = structuredClone(list); fn(l); onChange(l); };
     return (
-      <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-2">
         {list.map((s, i) => (
-          <div key={i} className="grid gap-2 rounded-xl border border-line bg-surface-2 p-3">
+          <div key={i} className="grid grid-cols-1 gap-2 rounded-xl border border-line bg-surface-2 p-3">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               {t('harness.after')}
               <Input type="number" min={1} value={s.after_sec} disabled={disabled} className="h-8 w-20" onChange={e => set(l => { l[i].after_sec = Number(e.target.value); })} />
@@ -168,7 +168,7 @@ export function HarnessEditor() {
   };
 
   return (
-    <div className="grid gap-4 pb-16">
+    <div className="grid grid-cols-1 gap-4 pb-16">
       <div className="flex flex-wrap items-center gap-2">
         {platform && (
           <Segmented<'shared' | 'business'> value={scope} onChange={setScope}
@@ -181,11 +181,11 @@ export function HarnessEditor() {
       </div>
       <p className="text-[13px] leading-relaxed text-muted">{scope === 'shared' ? t('harness.sharedHelp') : t('harness.businessHelp')}</p>
 
-      <fieldset disabled={!owner} className="m-0 grid min-w-0 gap-4 border-0 p-0">
+      <fieldset disabled={!owner} className="m-0 grid grid-cols-1 min-w-0 gap-4 border-0 p-0">
       {GROUPS.map(g => (
         <Card key={g.title}>
           <CardHeader icon={g.icon} title={t(g.title)} />
-          <div className="grid gap-4 border-t border-line p-4">
+          <div className="grid grid-cols-1 gap-4 border-t border-line p-4">
             {g.fields.map(f => {
               if (scope === 'shared') {
                 const changed = getPath(shared, f.path) !== undefined;

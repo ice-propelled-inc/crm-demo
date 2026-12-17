@@ -48,7 +48,7 @@ function VoiceCard() {
   return (
     <Card>
       <CardHeader icon={<AudioLines />} title={t('voice.title')} right={<Badge tone="gray">{t('voice.readOnly')}</Badge>} />
-      <div className="grid gap-3 px-4 pb-4">
+      <div className="grid grid-cols-1 gap-3 px-4 pb-4">
         {mode !== 'live' && <p className="text-[13px] text-muted">{t('voice.liveOnly')}</p>}
         {mode === 'live' && error && <p className="text-[13px] text-rose-600">{error}</p>}
         {mode === 'live' && !v && !error && <p className="text-[13px] text-muted">{t('common.loading')}</p>}
@@ -110,7 +110,7 @@ export function Assistant() {
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <PageHead title={t('asst.title')} sub={t('asst.sub', { customer: lower(L('customer')) })} actions={!owner ? <Badge tone="violet">{t('role.readOnly')}</Badge> : tab === 'script' && mode === 'live' && (
         <>
           <HistoryButton business={business.id} />
@@ -134,7 +134,7 @@ export function Assistant() {
 
       <Card>
         <CardHeader icon={<Sparkles />} title={t('asst.mode')} right={<Badge tone="teal">{t(`opmode.${settings.operation_mode}` as 'opmode.copilot')}</Badge>} />
-        <div role="radiogroup" aria-label={t('asst.mode')} className="grid gap-3 px-4 pb-4 @4xl:grid-cols-3">
+        <div role="radiogroup" aria-label={t('asst.mode')} className="grid grid-cols-1 gap-3 px-4 pb-4 @4xl:grid-cols-3">
           {MODES.map(id => {
             const on = settings.operation_mode === id;
             const info = modeInfo(id);
@@ -150,7 +150,7 @@ export function Assistant() {
                   on ? 'border-teal-500/60 bg-teal-500/6 shadow-card ring-1 ring-teal-500/30' : 'border-line bg-surface hover:border-line-strong')}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className={cn('grid size-5 shrink-0 place-items-center rounded-full border-2 transition', on ? 'border-teal-600 bg-teal-600 text-white' : 'border-line-strong')}>
+                  <span className={cn('grid grid-cols-1 size-5 shrink-0 place-items-center rounded-full border-2 transition', on ? 'border-teal-600 bg-teal-600 text-white' : 'border-line-strong')}>
                     {on && <Check className="size-3" strokeWidth={3} />}
                   </span>
                   <span className="text-[14px] font-semibold text-fg">{t(`opmode.${id}` as 'opmode.copilot')}</span>
@@ -164,13 +164,13 @@ export function Assistant() {
         </div>
       </Card>
 
-      <div className="grid gap-4 @4xl:grid-cols-2">
-        <div className="grid content-start gap-4">
+      <div className="grid grid-cols-1 gap-4 @4xl:grid-cols-2">
+        <div className="grid grid-cols-1 content-start gap-4">
           <Card>
             <CardHeader icon={<Route />} title={t('asst.routing')}
               right={<Badge tone={canHandOff(settings) ? 'green' : 'amber'} dot pulse={false}>{t(`avail.${settings.admin_availability}` as 'avail.busy')}</Badge>} />
-            <div className="grid gap-4 px-4 pb-4">
-              <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-4 px-4 pb-4">
+              <div className="grid grid-cols-1 gap-1.5">
                 <span className="text-xs font-medium text-muted">{t('avail.label', { admin: L('admin') })}</span>
                 <Segmented<Availability>
                   value={settings.admin_availability}
@@ -201,15 +201,15 @@ export function Assistant() {
         <Card>
           <CardHeader icon={<Bell />} title={t('asst.notifications')}
             right={<Badge tone={n.channel === 'off' ? 'gray' : 'green'}>{n.channel === 'off' ? t('asst.off') : n.channel.toUpperCase()}</Badge>} />
-          <div className="grid gap-4 px-4 pb-4">
-            <label className="grid max-w-[220px] gap-1.5">
+          <div className="grid grid-cols-1 gap-4 px-4 pb-4">
+            <label className="grid grid-cols-1 max-w-[220px] gap-1.5">
               <span className="text-xs font-medium text-muted">{t('asst.channel')}</span>
               <Select value={n.channel} onChange={e => edit(d => { d.channel = e.target.value; })}>
                 {['off', 'sms', 'email'].map(c => <option key={c} value={c}>{c === 'off' ? t('asst.off') : c.toUpperCase()}</option>)}
               </Select>
             </label>
             <p className="text-xs leading-relaxed text-muted">{t('asst.templateHelp')}</p>
-            <div className={cn('grid gap-3', n.channel === 'off' && 'opacity-60')}>
+            <div className={cn('grid grid-cols-1 gap-3', n.channel === 'off' && 'opacity-60')}>
               {EVENTS.map(id => {
                 const e = ev(id);
                 return (

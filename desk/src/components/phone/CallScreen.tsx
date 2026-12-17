@@ -23,7 +23,7 @@ export function DemoNotice({ standalone }: { standalone?: boolean }) {
   const setTab = useUi(s => s.setPhoneTab);
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-      <span className="grid size-14 place-items-center rounded-2xl bg-violet-500/12 text-violet-600 dark:text-violet-300"><PlayCircle className="size-7" /></span>
+      <span className="grid grid-cols-1 size-14 place-items-center rounded-2xl bg-violet-500/12 text-violet-600 dark:text-violet-300"><PlayCircle className="size-7" /></span>
       <p className="text-[13.5px] leading-relaxed text-fg-2">{t('phone.demoMode')}</p>
       <div className="flex flex-wrap justify-center gap-2">
         {isLiveConfigured() && <Button variant="primary" size="sm" onClick={() => switchMode('live')}><Radio />{t('phone.switchToLive')}</Button>}
@@ -44,7 +44,7 @@ function RoundButton({ onClick, tone, label, children, disabled, big }: {
         disabled={disabled}
         aria-label={label}
         className={cn(
-          'grid place-items-center rounded-full shadow-lg transition active:scale-95 disabled:opacity-40 [&_svg]:size-6',
+          'grid grid-cols-1 place-items-center rounded-full shadow-lg transition active:scale-95 disabled:opacity-40 [&_svg]:size-6',
           big ? 'size-[68px]' : 'size-14',
           tone === 'green' && 'bg-emerald-500 text-white shadow-[0_10px_30px_-6px_rgb(16_185_129/0.6)] hover:bg-emerald-400',
           tone === 'red' && 'bg-rose-500 text-white shadow-rose-500/30 hover:bg-rose-400',
@@ -69,7 +69,7 @@ function CallResult({ callId, start, end }: { callId: string | null; start: numb
     <motion.div initial={{ opacity: 0, y: 12, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', bounce: 0.3, duration: 0.5 }}
       className="mx-4 mb-3 rounded-2xl border border-line bg-surface-2 p-3.5">
       <div className="flex items-center gap-2.5">
-        <span className={cn('grid size-9 place-items-center rounded-xl [&_svg]:size-[18px]', appt ? 'bg-mint/15 text-emerald-600 dark:text-emerald-400' : 'bg-surface-3 text-fg-2')}>
+        <span className={cn('grid grid-cols-1 size-9 place-items-center rounded-xl [&_svg]:size-[18px]', appt ? 'bg-mint/15 text-emerald-600 dark:text-emerald-400' : 'bg-surface-3 text-fg-2')}>
           {appt ? <CalendarCheck /> : <PhoneOff />}
         </span>
         <div className="min-w-0 flex-1">
@@ -109,7 +109,7 @@ export function CallScreen({ standalone }: { standalone?: boolean }) {
         <BizIcon id={business.id} icon={business.icon} image={business.app_icon} size={76} className="rounded-[1.4rem] shadow-lg" />
         <div className="mt-4 text-xl font-semibold tracking-tight text-fg">{config.clinic.name}</div>
         <div className="mt-1 flex items-center gap-1.5 text-[13px] text-muted"><Bot className="size-4 text-violet-500" />{t('phone.status.idle')}</div>
-        <label className="mt-7 grid w-full max-w-[260px] gap-1.5 text-left">
+        <label className="mt-7 grid grid-cols-1 w-full max-w-[260px] gap-1.5 text-left">
           <span className="text-[11.5px] font-medium text-muted">{t('phone.callerId')}</span>
           <input
             value={c.phone}
@@ -119,7 +119,7 @@ export function CallScreen({ standalone }: { standalone?: boolean }) {
           />
         </label>
         <div className="flex-1" />
-        <div className="relative grid size-[168px] place-items-center">
+        <div className="relative grid grid-cols-1 size-[168px] place-items-center">
           <Waveform level={0.35} color="#10b981" bars={40} gap={2} hole={0.5} className="absolute inset-x-0 top-1/2 h-16 w-full -translate-y-[60%]" />
           <span className="vm-call-ring absolute top-[30px] size-[68px] rounded-full bg-emerald-500/35" />
           <span className="vm-call-ring r2 absolute top-[30px] size-[68px] rounded-full bg-emerald-500/25" />
@@ -135,7 +135,7 @@ export function CallScreen({ standalone }: { standalone?: boolean }) {
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* Who and status */}
       <div className="flex flex-col items-center px-6 pt-6 text-center">
-        <div className="relative grid size-24 place-items-center">
+        <div className="relative grid grid-cols-1 size-24 place-items-center">
           {RINGING.includes(c.view) && (
             <>
               <span className="vm-halo absolute inset-0 rounded-full bg-teal-500/30" />
@@ -143,11 +143,11 @@ export function CallScreen({ standalone }: { standalone?: boolean }) {
             </>
           )}
           {c.view === 'ai' ? (
-            <span className="relative grid size-24 place-items-center rounded-full vm-gradient text-white shadow-xl shadow-violet-500/25">
+            <span className="relative grid grid-cols-1 size-24 place-items-center rounded-full vm-gradient text-white shadow-xl shadow-violet-500/25">
               <VoiceBars volume={c.volume} active={c.speaking} />
             </span>
           ) : c.view === 'admin' ? (
-            <span className="relative grid size-24 place-items-center rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 text-white shadow-xl"><Headset className="size-10" /></span>
+            <span className="relative grid grid-cols-1 size-24 place-items-center rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 text-white shadow-xl"><Headset className="size-10" /></span>
           ) : (
             <BizIcon id={business.id} icon={business.icon} image={business.app_icon} size={96} className="relative rounded-full" />
           )}

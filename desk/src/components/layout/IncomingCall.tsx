@@ -30,14 +30,14 @@ export function IncomingCall() {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -16, scale: 0.97 }}
           transition={{ type: 'spring', bounce: 0.25, duration: 0.45 }}
-          className="fixed top-[calc(env(safe-area-inset-top,0px)+4.25rem)] left-1/2 z-[70] w-[min(440px,calc(100vw-2rem))] -translate-x-1/2"
+          className="fixed top-[calc(env(safe-area-inset-top,0px)+4.25rem)] left-1/2 z-45 w-[min(440px,calc(100vw-2rem))] -translate-x-1/2"
         >
           <div className="overflow-hidden vm-glass rounded-2xl border border-line shadow-pop">
             <div className="flex items-center gap-3.5 p-4">
-              <span className="relative grid size-12 shrink-0 place-items-center">
+              <span className="relative grid grid-cols-1 size-12 shrink-0 place-items-center">
                 <span className="vm-halo absolute inset-0 rounded-full bg-emerald-500/35" />
                 <span className="vm-halo absolute inset-0 rounded-full bg-emerald-500/25 [animation-delay:.9s]" />
-                <span className="relative grid size-12 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-lg">
+                <span className="relative grid grid-cols-1 size-12 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-lg">
                   {inc.transfer ? <ArrowRightLeft className="size-5" /> : <PhoneIncoming className="vm-ring size-5" />}
                 </span>
               </span>

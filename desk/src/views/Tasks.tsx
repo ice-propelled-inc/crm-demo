@@ -54,7 +54,7 @@ export function Tasks() {
         <SearchInput value={q} onChange={setQ} placeholder={t('tasks.search')} />
       </FilterBar>
 
-      <div className="mb-5 grid items-start gap-4 @4xl:grid-cols-3">
+      <div className="mb-5 grid grid-cols-1 items-start gap-4 @4xl:grid-cols-3">
         {COLUMNS.map(col => {
           const all = list.filter(tk => col.has(tk.status));
           const items = col.id === 'done' ? all.slice(0, DONE_LIMIT) : all;
@@ -65,7 +65,7 @@ export function Tasks() {
                 title={colTitle(col.id)}
                 right={<Badge>{all.length}</Badge>}
               />
-              <ul className="grid gap-2.5 px-3 pb-3">
+              <ul className="grid grid-cols-1 gap-2.5 px-3 pb-3">
                 {items.length === 0 && <li className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-[12.5px] text-muted">{t('tasks.empty')}</li>}
                 <AnimatePresence initial={false}>
                   {items.map(tk => {
@@ -128,7 +128,7 @@ export function Tasks() {
       {coverage && (
         <Card>
           <CardHeader icon={<ShieldCheck />} title={t('tasks.coverage')} right={<Badge tone="violet">{t('tasks.canada')}</Badge>} />
-          <div className="grid gap-3 px-4 pb-4 @3xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 px-4 pb-4 @3xl:grid-cols-2">
             <div className="flex gap-3 rounded-xl bg-surface-2 p-3.5 ring-1 ring-line">
               <BookOpen className="mt-0.5 size-4 shrink-0 text-violet-500" />
               <p className="text-[13px] leading-relaxed text-fg-2"><b className="text-fg">CDCP</b> · {t('tasks.cdcp')}</p>

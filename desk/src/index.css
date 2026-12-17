@@ -1,4 +1,5 @@
 @import "tailwindcss" source("../src"); /* scan only the app sources, not dist/ or node_modules */
+@import "tw-animate-css"; /* enter/exit animations of the Radix parts (shadcn/ui standard) */
 @import "@fontsource-variable/inter";
 @import "@fontsource/jetbrains-mono/500.css";
 

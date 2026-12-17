@@ -58,7 +58,7 @@ export function Users() {
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <PageHead title={t('users.title')} sub={t('users.sub', { name: config.clinic.name })} />
 
       <Card>
@@ -120,7 +120,7 @@ export function Users() {
       {platform && (
         <Card>
           <CardHeader icon={<ShieldCheck />} title={t('users.platform')} sub={t('users.platformHelp')} />
-          <div className="grid gap-4 border-t border-line p-4">
+          <div className="grid grid-cols-1 gap-4 border-t border-line p-4">
             {TOGGLES.map(key => {
               const saved = key === 'public_read' ? Boolean(me?.public_read) : Boolean(me?.[key]);
               const on = Boolean(pending[`toggle:${key}`] ?? saved);

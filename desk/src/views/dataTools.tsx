@@ -89,7 +89,7 @@ export function HistoryDialog({ business, open, onOpenChange, onRestored }: {
       {!list && !error && <p className="text-[13px] text-muted">{t('common.loading')}</p>}
       {list && !list.length && <p className="text-[13px] text-muted">{t('hist.empty')}</p>}
       {list && list.length > 0 && (
-        <ul className="grid max-h-[65vh] gap-1 overflow-y-auto">
+        <ul className="grid grid-cols-1 max-h-[65vh] gap-1 overflow-y-auto">
           {list.map((v, i) => (
             <li key={v.id} className="rounded-lg px-2 py-1.5 hover:bg-surface-2">
               <div className="flex items-center gap-2.5">

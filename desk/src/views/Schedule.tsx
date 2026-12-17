@@ -118,7 +118,7 @@ function NewBooking({ slot, onClose }: { slot: { lane: Lane; day: Date; m: numbe
   return (
     <Modal open={Boolean(slot)} onOpenChange={v => { if (!v) onClose(); }} title={t('book.new.title', { booking: L('booking') })}
       description={slot ? `${fmt.date(slot.day)} · ${fmt.time(slot.m)}–${fmt.time(slot.m + dur)} · ${slot.lane.doc.name}` : undefined}>
-      <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void save(); }}>
+      <form className="grid grid-cols-1 gap-3" onSubmit={e => { e.preventDefault(); void save(); }}>
         <Field label={t('book.new.name')}><Input autoFocus value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label={t('book.new.phone')}><Input value={phone} inputMode="tel" placeholder="+1 416 555 0123" className="font-mono" onChange={e => setPhone(e.target.value)} /></Field>
         <Field label={t('sched.d.service')}>
@@ -185,9 +185,9 @@ export function ScheduleView() {
             <Switch checked={autoOpen} onCheckedChange={setAutoOpen} label={t('settings.autoOpenBooking')} />
             {t('settings.autoOpenBooking')}
           </label>
-          <div className="flex items-center gap-1.5">
+          <div className="flex w-full items-center gap-1.5 sm:w-auto">
             <Button size="icon-sm" onClick={() => setDay(d => addDays(d, -1))} aria-label={t('sched.prev')}><ChevronLeft /></Button>
-            <div className="min-w-[12.5rem] text-center text-[13.5px] font-semibold text-fg first-letter:uppercase">{fmt.date(day)}</div>
+            <div className="min-w-0 flex-1 text-center sm:min-w-[12.5rem] sm:flex-none text-[13.5px] font-semibold text-fg first-letter:uppercase">{fmt.date(day)}</div>
             <Button size="icon-sm" onClick={() => setDay(d => addDays(d, 1))} aria-label={t('sched.next')}><ChevronRight /></Button>
             <Button size="sm" variant={isToday(day) ? 'primary' : 'secondary'} onClick={() => setDay(startOfDay(bizNow()))}>{t('sched.today')}</Button>
           </div>

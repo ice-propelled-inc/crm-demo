@@ -3,7 +3,9 @@
 ## Frontend
 - **Пульт оператора** (`desk/`, публикуется в корень `docs/`) → TypeScript 7 → React 19, Vite 8, Tailwind CSS 4 и библиотеки:
   - zustand 5 — состояние;
-  - Radix UI (`radix-ui`) — меню, окна, подсказки;
+  - Radix UI (`radix-ui`) — меню, окна, боковые панели (Sheet), переключатели (ToggleGroup), подсказки; по образцу shadcn/ui;
+  - cmdk — палитра команд (Ctrl+K);
+  - tw-animate-css — анимации появления и закрытия окон и панелей;
   - lucide-react — иконки;
   - motion — анимации;
   - sonner — всплывающие уведомления;

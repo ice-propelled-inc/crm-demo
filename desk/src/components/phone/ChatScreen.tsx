@@ -27,7 +27,7 @@ function PhotoCards({ items }: { items: CatalogItem[] }) {
       {items.map(x => (
         <figure key={x.id} className="w-36 shrink-0 overflow-hidden rounded-xl border border-line bg-surface shadow-card">
           <img src={x.photo} alt={x.name} loading="lazy" className="aspect-[4/3] w-full object-cover" />
-          <figcaption className="grid gap-0.5 p-2">
+          <figcaption className="grid grid-cols-1 gap-0.5 p-2">
             <span className="truncate text-[12.5px] font-semibold text-fg">{x.name}</span>
             <span className="truncate text-[11px] text-muted">{[x.sex && t(`catalog.sex.${x.sex}`), age(x.birth_date)].filter(Boolean).join(' · ')}</span>
             <Badge tone={CATALOG_TONE[x.status]} className="mt-0.5 w-fit text-[10.5px]">{t(`catalog.status.${x.status}`)}</Badge>
@@ -88,7 +88,7 @@ export function ChatScreen({ standalone }: { standalone?: boolean }) {
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
         {chat.messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
-            <span className="grid size-12 place-items-center rounded-2xl bg-teal-500/12 text-teal-600 dark:text-teal-300"><MessageSquarePlus className="size-6" /></span>
+            <span className="grid grid-cols-1 size-12 place-items-center rounded-2xl bg-teal-500/12 text-teal-600 dark:text-teal-300"><MessageSquarePlus className="size-6" /></span>
             <p className="text-[13px] text-fg-2">{t('chat.start')}</p>
             <p className="flex items-start gap-1.5 text-left text-[11px] leading-relaxed text-muted"><ShieldAlert className="mt-px size-3.5 shrink-0" />{t('chat.testData')}</p>
           </div>
@@ -142,7 +142,7 @@ export function ChatScreen({ standalone }: { standalone?: boolean }) {
             type="submit"
             disabled={!text.trim() || chat.busy}
             aria-label={t('common.send')}
-            className="grid size-10 shrink-0 place-items-center rounded-full bg-teal-600 text-white shadow-md transition hover:bg-teal-500 active:scale-95 disabled:opacity-40"
+            className="grid grid-cols-1 size-10 shrink-0 place-items-center rounded-full bg-teal-600 text-white shadow-md transition hover:bg-teal-500 active:scale-95 disabled:opacity-40"
           >
             <SendHorizontal className="size-[18px]" />
           </button>

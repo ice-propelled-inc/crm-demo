@@ -17,7 +17,7 @@ function QuestionRow({ q }: { q: FaqQuestion }) {
   const [answer, setAnswer] = useState('');
   const reason = REASONS.includes(q.reason as typeof REASONS[number]) ? q.reason as typeof REASONS[number] : 'no_answer';
   return (
-    <li className="grid gap-2 rounded-xl border border-line bg-surface-2 p-3">
+    <li className="grid grid-cols-1 gap-2 rounded-xl border border-line bg-surface-2 p-3">
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
         <Badge tone={q.source === 'llm' ? 'violet' : 'gray'}>{t(q.source === 'llm' ? 'faqq.source.llm' : 'faqq.source.rule')}</Badge>
         <span>{t(`faqq.reason.${reason}`)}</span>
@@ -84,7 +84,7 @@ export function OpenQuestions() {
         {!list && !error && <p className="text-[13px] text-muted">{t('common.loading')}</p>}
         {list && !open.length && <p className="text-[13px] text-muted">{t('faqq.empty')}</p>}
         {resolved.length > 0 && <p className="mb-3 text-[13px] text-amber-700">{t('faqq.saveHint', { n: resolved.length })}</p>}
-        {open.length > 0 && <ul className="grid gap-3 @4xl:grid-cols-2">{open.map(q => <QuestionRow key={q.id} q={q} />)}</ul>}
+        {open.length > 0 && <ul className="grid grid-cols-1 gap-3 @4xl:grid-cols-2">{open.map(q => <QuestionRow key={q.id} q={q} />)}</ul>}
       </div>
     </Card>
   );

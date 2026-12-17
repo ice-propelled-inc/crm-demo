@@ -65,7 +65,7 @@ function Group({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <div className="mb-4">
       <div className="mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-muted uppercase">{title}</div>
-      <div className="grid gap-0.5">{children}</div>
+      <div className="grid grid-cols-1 gap-0.5">{children}</div>
     </div>
   );
 }
@@ -105,7 +105,7 @@ export function BusinessSwitcher() {
         )}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="start" sideOffset={6} className="z-[60] w-[268px] rounded-xl border border-line bg-surface p-1.5 shadow-pop">
+        <DropdownMenu.Content align="start" sideOffset={6} className="z-50 w-[268px] rounded-xl border border-line bg-surface p-1.5 shadow-pop">
           <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase">{t('business.switch')}</div>
           {businesses.map(b => (
             <DropdownMenu.Item
@@ -125,7 +125,7 @@ export function BusinessSwitcher() {
                 onSelect={() => setAdding(true)}
                 className="flex cursor-pointer items-center gap-2.5 rounded-lg p-1.5 text-[13px] font-medium text-teal-700 outline-none data-[highlighted]:bg-surface-3 dark:text-teal-300"
               >
-                <span className="grid size-7 place-items-center rounded-lg ring-1 ring-line"><Plus className="size-4" /></span>
+                <span className="grid grid-cols-1 size-7 place-items-center rounded-lg ring-1 ring-line"><Plus className="size-4" /></span>
                 {t('biz.add')}
               </DropdownMenu.Item>
             </>
@@ -160,7 +160,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2.5 px-4 pt-4 pb-2">
-        <span className="vm-logo grid size-8 place-items-center rounded-[10px] vm-gradient text-white shadow-sm"><AudioLines className="size-[18px]" /></span>
+        <span className="vm-logo grid grid-cols-1 size-8 place-items-center rounded-[10px] vm-gradient text-white shadow-sm"><AudioLines className="size-[18px]" /></span>
         <div className="min-w-0 leading-tight">
           <div className="truncate text-[14px] font-semibold tracking-tight text-fg">{t('app.name')}</div>
           <div className="truncate text-[11px] text-muted">{t('app.tagline')}</div>

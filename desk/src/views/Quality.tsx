@@ -122,7 +122,7 @@ export function QualityPanel({ calls, selected, visible, onSelect }: {
           </Button>
         </div>
       } />
-      <div className="grid gap-3 border-t border-line p-4">
+      <div className="grid grid-cols-1 gap-3 border-t border-line p-4">
         <p className="text-xs text-muted">{selected.size ? t('q.showSelected', { n: rows.length, sel: selected.size }) : t('q.showNewest', { n: rows.length })}</p>
         {rows.length > 0 && (
           <div className="flex flex-wrap gap-2 text-[12.5px]">
@@ -174,7 +174,7 @@ export function QualityPanel({ calls, selected, visible, onSelect }: {
                       </tr>
                       {isOpen && (
                         <tr><td colSpan={COUNTS.length + 5} className="pb-3">
-                          <div className="grid gap-2 rounded-xl border border-line bg-surface-2 p-3 text-[12.5px]">
+                          <div className="grid grid-cols-1 gap-2 rounded-xl border border-line bg-surface-2 p-3 text-[12.5px]">
                             {items.map(([k, v]) => (
                               <div key={k}>
                                 <div className="text-xs font-medium text-muted">{t(`q.m.${k}` as 'q.m.abuse')}</div>

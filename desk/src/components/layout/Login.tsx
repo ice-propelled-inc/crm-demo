@@ -20,7 +20,7 @@ function ProviderButtons() {
     try { await signIn(p); } catch (e) { setBusy(null); toast.error(t('auth.failed', { e: (e as Error).message })); }
   };
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-1 gap-2">
       {enabledProviders().map(p => (
         <Button key={p.id} variant="soft" className="justify-center" disabled={busy !== null} onClick={() => go(p.id)}>
           <LogIn />{busy === p.id ? t('auth.redirecting') : t('auth.with', { provider: p.label })}
@@ -47,7 +47,7 @@ export function LoginGate() {
   return (
     <Card className="mx-auto mt-10 max-w-md p-6">
       <div className="mb-4 flex items-center gap-3">
-        <span className="grid size-10 place-items-center rounded-xl bg-teal-500/10 text-teal-700 dark:text-teal-300"><ShieldCheck /></span>
+        <span className="grid grid-cols-1 size-10 place-items-center rounded-xl bg-teal-500/10 text-teal-700 dark:text-teal-300"><ShieldCheck /></span>
         <div>
           <div className="text-base font-semibold text-fg">{me?.signed_in ? t('auth.noAccess') : t('auth.title')}</div>
           <div className="text-[13px] text-muted">{me?.signed_in ? t('auth.noAccessText', { email: me.email || '' }) : t('auth.closedText')}</div>
@@ -79,7 +79,7 @@ export function UserMenu() {
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className="z-[60] w-64 rounded-xl border border-line bg-surface p-2 shadow-pop">
+        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-64 rounded-xl border border-line bg-surface p-2 shadow-pop">
           <div className="flex items-center gap-2.5 px-1.5 pt-1 pb-2">
             <UserRound className="size-4 shrink-0 text-muted" />
             <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-fg">{email}</span>
@@ -128,9 +128,9 @@ export function MfaDialog() {
   return (
     <Modal open={open} onOpenChange={() => { /* stays open until the code is confirmed or the user signs out */ }}
       title={t('mfa.title')} description={enroll ? t('mfa.enrollText') : t('mfa.text')}>
-      <form className="grid gap-3" onSubmit={e => { e.preventDefault(); confirm(); }}>
+      <form className="grid grid-cols-1 gap-3" onSubmit={e => { e.preventDefault(); confirm(); }}>
         {enroll && (
-          <div className="grid justify-items-center gap-2">
+          <div className="grid grid-cols-1 justify-items-center gap-2">
             <img src={enroll.qr} alt={t('mfa.qr')} className="size-44 rounded-lg bg-white p-2" />
             <code className="text-xs break-all text-muted">{enroll.secret}</code>
           </div>

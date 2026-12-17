@@ -96,10 +96,10 @@ export function BusinessData() {
       {/* Only the owner edits: for the others every field and button below is disabled. */}
       <fieldset disabled={!owner} className="m-0 min-w-0 border-0 p-0">
       {tab === 'profile' && (
-        <div className="grid gap-4 @4xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 @4xl:grid-cols-2">
           <Card>
             <CardHeader icon={<Building2 />} title={t('data.profile')} />
-            <div className="grid gap-3 px-4 pb-4 @xl:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 px-4 pb-4 @xl:grid-cols-2">
               <Field label={t('data.name')} className="@xl:col-span-2">
                 <Input value={c.clinic.name || ''} onChange={e => update(x => { x.config.clinic.name = e.target.value; })} />
               </Field>
@@ -112,7 +112,7 @@ export function BusinessData() {
           </Card>
           <Card>
             <CardHeader icon={<Clock />} title={t('data.hours')} right={<Badge>{t('data.emptyClosed')}</Badge>} />
-            <div className="grid gap-2 px-4 pb-4">
+            <div className="grid grid-cols-1 gap-2 px-4 pb-4">
               {WEEK.map(day => {
                 const h = s.clinic_hours[day];
                 const set = (i: 0 | 1, v: string) => update(x => {
@@ -136,7 +136,7 @@ export function BusinessData() {
           </Card>
           <Card className="@4xl:col-span-2">
             <CardHeader icon={<Tags />} title={t('data.labels')} sub={t('data.labelsHelp')} />
-            <div className="grid gap-3 px-4 pb-4 @xl:grid-cols-2 @4xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 px-4 pb-4 @xl:grid-cols-2 @4xl:grid-cols-3">
               {LABEL_KEYS.map(k => (
                 <Field key={k} label={t(`data.label.${k}` as 'data.label.admin')} className={k === 'closed' ? '@xl:col-span-2 @4xl:col-span-3' : undefined}>
                   <Input value={c.labels?.[k] ?? ''} placeholder={LABEL_DEFAULTS[k]} onChange={e => update(x => {
@@ -242,7 +242,7 @@ export function BusinessData() {
             <Button size="sm" onClick={() => { update(x => { x.config.knowledge_base.faq.push({ q: '', a: '' }); }); setFaqOpen(c.knowledge_base.faq.length); setFaqQ(''); }}><Plus />{t('data.add')}</Button>
           } />
           <div className="border-t border-line px-4 pt-3"><SearchInput value={faqQ} onChange={setFaqQ} placeholder={t('data.faq.search')} /></div>
-          <div className="grid gap-2 p-4">
+          <div className="grid grid-cols-1 gap-2 p-4">
             {c.knowledge_base.faq.map((f, i) => ({ f, i }))
               .filter(({ f }) => !faqQ.trim() || `${f.q} ${f.a}`.toLowerCase().includes(faqQ.trim().toLowerCase()))
               .map(({ f, i }) => {
@@ -255,9 +255,9 @@ export function BusinessData() {
                       {f.quick && <Badge tone="teal" className="shrink-0">{t('data.faq.quickTag')}</Badge>}
                       <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform duration-300', open && 'rotate-180')} />
                     </button>
-                    <div className="grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ gridTemplateRows: open ? '1fr' : '0fr' }}>
+                    <div className="grid grid-cols-1 transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ gridTemplateRows: open ? '1fr' : '0fr' }}>
                       <div className="min-h-0 overflow-hidden">
-                        <div className="grid gap-2 px-3 pb-3">
+                        <div className="grid grid-cols-1 gap-2 px-3 pb-3">
                           <div className="flex items-center gap-2">
                             <Input value={f.q} placeholder={t('data.q')} onChange={e => update(x => { x.config.knowledge_base.faq[i].q = e.target.value; })} className="h-8 font-medium" />
                             <Button variant="ghost" size="icon-sm" className="text-rose-600" aria-label={t('data.remove')} title={t('data.remove')}

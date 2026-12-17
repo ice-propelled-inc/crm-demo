@@ -57,7 +57,7 @@ function WavePlayer({ src, seed, onError }: { src: string; seed: string; onError
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
         onTimeUpdate={e => setPos(e.currentTarget.currentTime)} onLoadedMetadata={e => setDur(e.currentTarget.duration || 0)} />
       <button type="button" onClick={toggle} disabled={!src} aria-label={playing ? t('conv.rec.pause') : t('conv.rec.play')}
-        className="grid size-8 shrink-0 place-items-center rounded-lg bg-peach text-brand-fg transition hover:brightness-105 disabled:opacity-40 [&_svg]:size-4">
+        className="grid grid-cols-1 size-8 shrink-0 place-items-center rounded-lg bg-peach text-brand-fg transition hover:brightness-105 disabled:opacity-40 [&_svg]:size-4">
         {playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
       </button>
       <div className="flex h-7 min-w-[80px] flex-1 cursor-pointer items-center gap-[1.5px]" onClick={seek} role="slider" aria-label={t('conv.rec.position')}
@@ -111,7 +111,7 @@ function Recording({ callId, url, label, file }: { callId: string; url: string; 
   };
 
   return (
-    <div className="grid gap-1">
+    <div className="grid grid-cols-1 gap-1">
       <span className="text-xs text-muted">{label}</span>
       <div className="flex items-center gap-1">
         <WavePlayer src={src} seed={callId} onError={onError} />
@@ -238,7 +238,7 @@ export function Conversations() {
                   <AnimatePresence initial={false}>
                     {isOpen && (
                       <motion.li initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className={cn('overflow-hidden bg-surface-2', rowFull)}>
-                        <div className="grid gap-3 px-4 pt-1 pb-4">
+                        <div className="grid grid-cols-1 gap-3 px-4 pt-1 pb-4">
                           {canScore && summaries[c.id] && (
                             <div className="rounded-xl bg-indigo/10 p-3 ring-1 ring-indigo/25">
                               <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-indigo-700 uppercase dark:text-indigo-300"><Sparkles className="size-3.5" />{t('sum.title')}
@@ -286,10 +286,10 @@ export function Conversations() {
                 const a = n.appointment_id ? appointments[n.appointment_id] : undefined;
                 const tone = n.status === 'sent' ? 'green' : n.status === 'failed' ? 'red' : 'violet';
                 return (
-                  <li key={n.id ?? i} className="grid gap-x-4 gap-y-1.5 px-4 py-3 @3xl:col-span-full @3xl:grid-cols-subgrid @3xl:items-center">
+                  <li key={n.id ?? i} className="grid grid-cols-1 gap-x-4 gap-y-1.5 px-4 py-3 @3xl:col-span-full @3xl:grid-cols-subgrid @3xl:items-center">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-3 text-fg-2 [&_svg]:size-3.5">{n.channel === 'email' ? <Mail /> : <Smartphone />}</span>
+                        <span className="grid grid-cols-1 size-7 shrink-0 place-items-center rounded-lg bg-surface-3 text-fg-2 [&_svg]:size-3.5">{n.channel === 'email' ? <Mail /> : <Smartphone />}</span>
                         <span className="text-[13px] font-medium text-fg">{tk(`event.${n.event}`, n.event)}</span>
                       </div>
                       <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{n.text}</p>
