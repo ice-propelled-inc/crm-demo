@@ -5,7 +5,7 @@ import { CFG, demoEnabled, isLiveConfigured } from '@/config';
 import { Store, useApp, onNewCall, setHandoffNotifier } from '@/store/app';
 import { storage, useUi } from '@/store/ui';
 import { Live } from '@/live/engine';
-import { callFn, restSelect } from '@/live/api';
+import { callFn, liveClient } from '@/live/api';
 import { authClient, initAuth, refreshMe } from '@/live/auth';
 import { Replay } from '@/demo/replay';
 import { Caller } from '@/sim/caller';
@@ -61,9 +61,10 @@ async function loadBusinessList(): Promise<BusinessEntry[]> {
   let archived: BusinessEntry[] = [];
   if (isLiveConfigured()) {
     try {
-      const rows = await restSelect<BusinessEntry>('businesses', 'select=*&order=sort,created_at');
+      const { data: rows, error } = await liveClient().from('businesses').select('*').order('sort').order('created_at');
+      if (error) throw new Error(error.message);
       const seed = new Map(list.map(b => [b.id, b]));
-      const all: BusinessEntry[] = rows.map(r => ({ ...seed.get(r.id), ...r, label_ru: r.label_ru || seed.get(r.id)?.label_ru, icon: r.icon || seed.get(r.id)?.icon }));
+      const all: BusinessEntry[] = (rows as BusinessEntry[]).map(r => ({ ...seed.get(r.id), ...r, label_ru: r.label_ru || seed.get(r.id)?.label_ru, icon: r.icon || seed.get(r.id)?.icon }));
       // The businesses the user may read. None (signed out, data closed to outsiders): the seed list stays
       // for Demo, and Live asks to sign in.
       if (all.some(b => !b.archived)) {
@@ -116,7 +117,8 @@ export async function openBusiness(id: string) {
     replay = rp;
   } else {
     // Added on the desk: no files, the data is in business_data (Demo works on a copy of it, without scenarios).
-    const [row] = await restSelect<{ config: AgentConfig; schedule: Schedule }>('business_data', `select=config,schedule&business=eq.${encodeURIComponent(id)}`);
+    const { data: row, error } = await liveClient().from('business_data').select('config,schedule').eq('business', id).maybeSingle<{ config: AgentConfig; schedule: Schedule }>();
+    if (error) throw new Error(error.message);
     if (!row) throw new Error(`No data for ${id}`);
     seed = { config: row.config, schedule: row.schedule };
   }
@@ -363,7 +365,8 @@ export function answerFaqQuestion(q: FaqQuestion, question: string, answer: stri
 
 /** Show the saved business_data row (or the seed files when there is none) and drop the draft. */
 async function reloadData() {
-  const [row] = await restSelect('business_data', `select=config,schedule&business=eq.${encodeURIComponent(Live.biz())}`);
+  const { data: row, error } = await liveClient().from('business_data').select('config,schedule').eq('business', Live.biz()).maybeSingle<{ config: AgentConfig; schedule: Schedule }>();
+  if (error) throw new Error(error.message);
   set({ dataDirty: false, dataDraft: null, faqResolved: [] });
   Live.applyData(row || null);
 }

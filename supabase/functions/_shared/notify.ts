@@ -14,12 +14,13 @@ export function fillTemplate(template: string, values: Record<string, string>) {
 async function sendSms(to: string, text: string): Promise<"sent" | "simulated"> {
   const sid = Deno.env.get("TWILIO_ACCOUNT_SID"), token = Deno.env.get("TWILIO_AUTH_TOKEN"), from = Deno.env.get("TWILIO_SMS_FROM");
   if (!sid || !token || !from) return "simulated";
-  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
-    method: "POST",
-    headers: { Authorization: `Basic ${btoa(`${sid}:${token}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ To: to, From: from, Body: text }),
-  });
-  if (!r.ok) throw new Error(`Twilio SMS: HTTP ${r.status} ${await r.text()}`);
+  try {
+    // Loaded only when an SMS goes out: the functions that include this file do not load Twilio at start.
+    const { twilioRest } = await import("./twilio.ts");
+    await (await twilioRest(sid, token)).messages.create({ to, from, body: text });
+  } catch (e) {
+    throw new Error(`Twilio SMS: ${(e as Error).message}`);
+  }
   return "sent";
 }
 

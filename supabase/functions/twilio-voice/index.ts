@@ -10,24 +10,13 @@
 //   recording       recording of the administrator's call is ready
 import { callBusiness, canHandOff, db, env, firstResponder, loadConfig, loadConfigForCall, loadSettings, normBiz, systemMessage } from "../_shared/common.ts";
 import { callbackTask, ensureDraft } from "../_shared/tools.ts";
+import { validTwilioSignature } from "../_shared/twilio.ts";
 
 const xmlEsc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" }[c]!));
 const twiml = (body: string) =>
   new Response(`<?xml version="1.0" encoding="UTF-8"?><Response>${body}</Response>`, { headers: { "Content-Type": "text/xml" } });
 const base = () => `${env("FUNCTIONS_PUBLIC_URL").replace(/\/$/, "")}/twilio-voice`;
 const step = (name: string, callId: string) => xmlEsc(`${base()}?step=${name}&call_id=${callId}`);
-
-// X-Twilio-Signature: base64(HMAC-SHA1(auth token, URL + sorted POST params)).
-async function validSignature(req: Request, params: Record<string, string>): Promise<boolean> {
-  const sig = req.headers.get("x-twilio-signature");
-  if (!sig) return false;
-  const url = base() + new URL(req.url).search;
-  const data = url + Object.keys(params).sort().map((k) => k + params[k]).join("");
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env("TWILIO_AUTH_TOKEN")),
-    { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
-  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data));
-  return btoa(String.fromCharCode(...new Uint8Array(mac))) === sig;
-}
 
 function adminClient(callId: string, transfer: boolean) {
   return `<Client statusCallbackEvent="answered" statusCallback="${step("client-answered", callId)}">` +
@@ -66,7 +55,10 @@ Deno.serve(async (req) => {
   const form = await req.formData();
   const p: Record<string, string> = {};
   form.forEach((v, k) => (p[k] = String(v)));
-  if (!(await validSignature(req, p))) return new Response("Invalid signature", { status: 403 });
+  // X-Twilio-Signature is computed over the public URL (FUNCTIONS_PUBLIC_URL), not the internal request URL.
+  if (!validTwilioSignature(req.headers.get("x-twilio-signature"), base() + new URL(req.url).search, p)) {
+    return new Response("Invalid signature", { status: 403 });
+  }
 
   const q = new URL(req.url).searchParams;
   const callId = q.get("call_id") || "";

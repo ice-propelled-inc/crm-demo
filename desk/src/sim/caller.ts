@@ -14,13 +14,12 @@ import { CFG, vapiAssistantFor } from '@/config';
 import { t, fmtNow } from '@/i18n';
 import { useApp } from '@/store/app';
 import { sameDevice } from '@/lib/settings';
-import { callFn, restSelect } from '@/live/api';
+import { callFn, liveClient } from '@/live/api';
 import { FakeCall, openMic, type FakeEvent, type FakePayload } from '@/live/fakecall';
 import type { Message } from '@/types';
 import { customerClient, loadCall, watchCall } from './client';
 
 const TRANSFER_RING_SEC = 20;
-const VAPI_SDK = 'https://cdn.jsdelivr.net/npm/@vapi-ai/web@2.7.1/+esm';
 
 type Phase = 'idle' | 'ringing' | 'admin' | 'ai' | 'transfer-ring' | 'ended';
 export type CallerView = 'idle' | 'connecting' | 'ringing' | 'ai' | 'admin' | 'transfer' | 'noAdmin' | 'ended';
@@ -159,7 +158,8 @@ async function noAdmin() {
 }
 
 // The Vapi SDK loads while the desk rings, so the AI part starts sooner.
-const loadVapiSdk = () => (S.vapiSdk ||= import(/* @vite-ignore */ VAPI_SDK).catch(e => { S.vapiSdk = null; throw e; }));
+// npm package @vapi-ai/web, loaded as a separate chunk.
+const loadVapiSdk = () => (S.vapiSdk ||= import('@vapi-ai/web').catch(e => { S.vapiSdk = null; throw e; }));
 
 // The assistant of the business. The list on the desk is read when the page opens: an assistant created later
 // (new business, "Reset data") is read from the backend now, and the list keeps it.
@@ -167,7 +167,8 @@ async function assistantOf(business: string): Promise<string | undefined> {
   const known = useApp.getState().businesses.find(b => b.id === business)?.vapi_assistant_id;
   if (known) return known;
   try {
-    const [row] = await restSelect<{ vapi_assistant_id: string | null }>('businesses', `select=vapi_assistant_id&id=eq.${encodeURIComponent(business)}`);
+    const { data: row, error } = await liveClient().from('businesses').select('vapi_assistant_id').eq('id', business).maybeSingle<{ vapi_assistant_id: string | null }>();
+    if (error) throw new Error(error.message);
     if (row?.vapi_assistant_id) {
       useApp.setState(s => ({ businesses: s.businesses.map(b => (b.id === business ? { ...b, vapi_assistant_id: row.vapi_assistant_id } : b)) }));
       return row.vapi_assistant_id;

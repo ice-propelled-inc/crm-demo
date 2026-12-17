@@ -718,3 +718,16 @@ The tab shows only when `config.catalog` exists. The `data` action checks the na
 - Each grid has a base `grid-cols-1` (Tailwind 4: `minmax(0, 1fr)`). Without it, a long title or a `truncate` line
   made the column wider than a phone screen (Overview, Business data, Users).
 - Checked widths: 375 (phone), 1024 and 1280 (computer).
+
+### 10.25 Libraries in place of self-made code
+
+- Desk: the Twilio Voice SDK and the Vapi Web SDK are npm packages (`@twilio/voice-sdk` 2.11.2, `@vapi-ai/web` 2.7.1),
+  not CDN scripts. Vite makes a separate chunk for each; a chunk loads only when the softphone or a web call starts.
+- Desk: Edge Function calls use `supabase.functions.invoke()`, table reads use `supabase.from()`. The PIN request on
+  HTTP 401 stays. The `functionsUrl` key of `config.js` is removed: supabase-js always uses
+  `<supabaseUrl>/functions/v1`.
+- Functions: `_shared/twilio.ts` uses the `twilio` package: the softphone access token (`AccessToken`, `VoiceGrant`),
+  the check of `X-Twilio-Signature` (`validateRequest`, over the public URL `FUNCTIONS_PUBLIC_URL`) and the REST client
+  (take over, SMS). The REST client loads only when it is used.
+- Function `admin`: Hono serves the request (CORS, errors). Each action is an entry of `ACTIONS` with an optional zod
+  check of its body; the error texts did not change. The CORS preflight (OPTIONS) now answers 204 (before: 200).

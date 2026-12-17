@@ -20,7 +20,7 @@ import { FakeCall, openMic, type FakeEvent, type FakePayload } from './fakecall'
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  interface Window { Twilio?: any; TelnyxWebRTC?: any }
+  interface Window { TelnyxWebRTC?: any }
 }
 
 const get = useApp.getState;
@@ -39,16 +39,20 @@ type SoftphoneHandle = { destroy: () => void };
 const Softphones: Record<'twilio' | 'telnyx', { init: (live: typeof Live) => Promise<SoftphoneHandle> }> = {
   twilio: {
     async init(live) {
-      if (!window.Twilio?.Device) await loadScript('https://cdn.jsdelivr.net/npm/@twilio/voice-sdk@2.11.2/dist/twilio.min.js');
+      // npm package @twilio/voice-sdk, loaded as a separate chunk only when the softphone starts.
+      const { Device, Call } = await import('@twilio/voice-sdk');
       const { token } = await callFn<{ token: string }>('twilio-token', { identity: 'admin' });
-      const device = new window.Twilio.Device(token, { codecPreferences: ['opus', 'pcmu'] });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      device.on('incoming', (call: any) => {
+      const device = new Device(token, { codecPreferences: [Call.Codec.Opus, Call.Codec.PCMU] });
+      device.on('incoming', (call: InstanceType<typeof Call>) => {
         const callId = call.customParameters.get('call_id');
         const transfer = call.customParameters.get('transfer') === '1';
         live.ringing(call.parameters.From, callId, transfer, () => {
-          call.on('accept', () => live.startTranscription(call.getLocalStream(), call.getRemoteStream(), callId)
-            .catch((e: Error) => { console.error(e); toast.error(t('toast.transcription', { e: e.message })); }));
+          call.on('accept', () => {
+            const mic = call.getLocalStream();   // set when the call is accepted
+            if (!mic || !callId) return;
+            live.startTranscription(mic, call.getRemoteStream() ?? null, callId)
+              .catch((e: Error) => { console.error(e); toast.error(t('toast.transcription', { e: e.message })); });
+          });
           call.accept();
         }, () => call.reject());
         const clear = () => Store.setIncoming(null);

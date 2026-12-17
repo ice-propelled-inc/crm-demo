@@ -3,7 +3,6 @@
 export interface DemoConfig {
   supabaseUrl?: string;
   supabaseAnonKey?: string;
-  functionsUrl?: string;
   enableSoftphone?: boolean;
   softphone?: 'twilio' | 'telnyx';
   businessSets?: boolean;
@@ -30,7 +29,6 @@ declare global {
 export const CFG: DemoConfig = window.DEMO_CONFIG || {};
 
 export const isLiveConfigured = () => Boolean(CFG.supabaseUrl && CFG.supabaseAnonKey);
-export const functionsBase = () => CFG.functionsUrl || `${CFG.supabaseUrl}/functions/v1`;
 export const demoEnabled = () => CFG.enableReplay !== false;
 export const vapiAssistantFor = (business: string) =>
   business === 'dental' ? CFG.vapiAssistantId : CFG.vapiAssistants?.[business];

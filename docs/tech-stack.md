@@ -13,14 +13,13 @@
   - qrcode — QR-код;
   - @supabase/supabase-js 2.119 — база и Realtime;
   - шрифт Inter (@fontsource-variable/inter).
-- **Софтфон и звонки из браузера** (загружаются с CDN во время работы) → JavaScript:
-  - @twilio/voice-sdk 2.11.2;
-  - @telnyx/webrtc 2.27.10;
-  - @vapi-ai/web 2.7.1.
+- **Софтфон и звонки из браузера** → JavaScript:
+  - @twilio/voice-sdk 2.11.2 и @vapi-ai/web 2.7.1 — npm-пакеты пульта, отдельные части сборки (грузятся только при звонке);
+  - @telnyx/webrtc 2.27.10 — с CDN во время работы (запасной софтфон).
 - **Старые страницы** (`crm-demo-local/`) → обычный JavaScript без фреймворка + с CDN: supabase-js 2.45.4 и те же Twilio, Telnyx и Vapi SDK.
 
 ## Backend
-- **Edge Functions** (`supabase/functions/`: admin, chat, vapi-webhook, twilio-voice, telnyx-voice, fake-call, observe, twilio-token, telnyx-token, deepgram-token) → TypeScript → Deno (Supabase Edge Runtime) + @supabase/supabase-js 2.45.4. Внешние API вызываются через обычный `fetch`, без их SDK.
+- **Edge Functions** (`supabase/functions/`: admin, chat, vapi-webhook, twilio-voice, telnyx-voice, fake-call, observe, twilio-token, telnyx-token, deepgram-token) → TypeScript → Deno (Supabase Edge Runtime) + @supabase/supabase-js 2.45.4. Функция admin: Hono 5 (обработка запроса, CORS, ошибки) и zod 4 (проверка данных каждого действия). Twilio: пакет `twilio` 6.4.1 (токен софтфона, проверка подписи вебхука, REST: перевод звонка, SMS). Остальные внешние API (Vapi, Deepgram, LLM, Resend) вызываются через `fetch`.
 - **Скрипт деплоя ассистента** (`scripts/deploy_vapi_assistant.py`) → Python 3 → только стандартная библиотека (`urllib`, `argparse`, `json`).
 - **Сборка пульта** (`desk/scripts/`) → JavaScript → Node.js 22+.
 - **Самостоятельный хостинг на VPS** (`deploy/`, `docker-compose.yml`) → Docker Compose, Caddy 2.8, node:22-alpine.

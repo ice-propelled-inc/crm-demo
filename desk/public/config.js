@@ -10,7 +10,6 @@
 window.DEMO_CONFIG = {
   supabaseUrl: "https://vhduwkhohqarrxysdcvc.supabase.co",
   supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZoZHV3a2hvaHFhcnJ4eXNkY3ZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1MzEzMjgsImV4cCI6MjExMTEwNzMyOH0.m_TxMRnu1G40dZa0Ay2IhIPNdcL6I3ribsBAA4-LTsY",
-  functionsUrl: "",          // default: <supabaseUrl>/functions/v1
   enableSoftphone: true,     // admin softphone for real phone calls (Twilio or Telnyx)
   softphone: "twilio",       // "twilio" or "telnyx"
   businessSets: true,        // data/businesses/index.json lists the businesses

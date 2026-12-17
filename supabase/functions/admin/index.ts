@@ -1,5 +1,6 @@
 // deno-lint-ignore-file no-explicit-any
-// Actions of the desk (POST JSON). Who may call them: the signed-in user's role in the business (owner or
+// Actions of the desk (POST JSON { action, ... }). Hono serves the request (CORS, errors); each action in ACTIONS has
+// an optional zod check of its body and a handler. Who may call them: the signed-in user's role in the business (owner or
 // admin, business_users), a platform administrator, or a service caller with ADMIN_PIN (see _shared/auth.ts).
 //   whoami      {}                              the signed-in user, their businesses and the read switch
 //   users-list  { business }                    owner: the users of the business (with last_seen_at)
@@ -49,6 +50,9 @@
 //   phone-line  { business }                    point the Vapi phone line at this business's assistant
 //   chat-reply  { call_id, text }               the administrator writes in a chat; the observer updates the live page
 //   reminders   { business? }                   send due reminders (call it from pg_cron every 15 minutes)
+import { Hono } from "npm:hono@5.0.3";
+import { cors } from "npm:hono@5.0.3/cors";
+import { z } from "npm:zod@4.6.7";
 import { CORS, db, dropConfigCache, env, json, loadConfig, normBiz, seedConfig, systemMessage } from "../_shared/common.ts";
 import { authSettings, businessOfCall, Denied, deniedResponse, dropAuthCache, requirePlatform, requireRole, whoAmI, whoIs, type Who } from "../_shared/auth.ts";
 import { agentPrompt, deleteAssistant, pushToVapi, switchPhoneLine, voiceSettings } from "../_shared/prompt.ts";
@@ -58,11 +62,11 @@ import { bookSlot } from "../_shared/tools.ts";
 import { sendDueReminders } from "../_shared/notify.ts";
 import { scanLlm, scanRules } from "../_shared/faq.ts";
 
-const MODES = ["copilot", "overflow", "autonomous"];
+const MODES = ["copilot", "overflow", "autonomous"] as const;
 const CATALOG_STATUSES = ["available", "reserved", "coming", "sold"];
 const PHOTO_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
-const AVAILABILITY = ["available", "busy", "offline"];
-const TASK_STATUSES = ["pending", "acknowledged", "resolved", "declined"];
+const AVAILABILITY = ["available", "busy", "offline"] as const;
+const TASK_STATUSES = ["pending", "acknowledged", "resolved", "declined"] as const;
 
 const ids = (list: any[], key = "id") => list.map((x) => String(x?.[key] ?? "").trim());
 const dupe = (list: string[]) => list.find((x, i) => list.indexOf(x) !== i);
@@ -174,15 +178,13 @@ async function takeOver(callId: string): Promise<Record<string, unknown>> {
   if (call.mode !== "ai") throw new Error("The AI assistant is not on the call");
   const sid = call.twilio_call_sid || "";
   if (/^CA[0-9a-f]{32}$/i.test(sid)) {
-    const account = env("TWILIO_ACCOUNT_SID");
-    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${account}/Calls/${sid}.json`, {
-      method: "POST",
-      headers: { Authorization: `Basic ${btoa(`${account}:${env("TWILIO_AUTH_TOKEN")}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        Url: `${env("FUNCTIONS_PUBLIC_URL").replace(/\/$/, "")}/twilio-voice?step=takeover&call_id=${callId}`, Method: "POST",
-      }),
-    });
-    if (!r.ok) throw new Error(`Twilio: ${(await r.json().catch(() => ({}))).message || r.status}`);
+    const url = `${env("FUNCTIONS_PUBLIC_URL").replace(/\/$/, "")}/twilio-voice?step=takeover&call_id=${callId}`;
+    try {
+      const { twilioRest } = await import("../_shared/twilio.ts");   // loaded only for a take over
+      await (await twilioRest()).calls(sid).update({ url, method: "POST" });
+    } catch (e) {
+      throw new Error(`Twilio: ${(e as Error).message}`);
+    }
   } else if (sid) {
     throw new Error("Take over works for Twilio calls and the fake caller. Telnyx calls are not supported yet.");
   } else {
@@ -355,380 +357,458 @@ async function authorize(who: Who | null, action: string, body: any, business: s
   }
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+/* ---------- Actions ---------- */
 
-  try {
-    const body = await req.json();
-    const business = normBiz(body.business);
-    const who = await whoIs(req);
-    if (body.action === "whoami") return json(await whoAmI(who));
-    if (body.action === "seen") {
-      // Any signed-in user: the time for the Activity column of the Users page.
-      if (who?.email && !who.service) {
-        await db.from("user_accounts").upsert({ email: who.email, last_seen_at: new Date().toISOString() }, { onConflict: "email" });
+// Request checks (zod). The first problem goes back as { error } with HTTP 400, with the same texts as before.
+const email = (message: string) => z.string({ error: message }).trim().toLowerCase().regex(EMAIL, { error: message });
+const text = (message: string) => z.string({ error: message }).trim();
+const present = (message: string) => z.custom((v) => Boolean(v), { error: message });
+const flag = (key: string) => z.boolean({ error: `${key} must be true or false` }).optional();
+const DAYS_ERROR = "from and to must be days YYYY-MM-DD, from <= to";
+const day = z.string({ error: DAYS_ERROR }).regex(DAY, { error: DAYS_ERROR });
+const BIZ_ID_ERROR = "The id: 1-32 small Latin letters, digits, - or _";
+const BOOKING_ERROR = "Name, phone, service and time are necessary";
+const CHAT_REPLY_ERROR = "call_id and text are required";
+
+/** One desk action: the optional body check and the handler (it runs after authorize). */
+interface Action {
+  schema?: z.ZodType;
+  run: (body: any, business: string) => Promise<Response>;
+}
+
+const ACTIONS: Record<string, Action> = {
+  "users-list": {
+    run: async (body, business) => {
+      const { data, error } = await db.from("business_users").select("email,role,created_at")
+        .eq("business", business).order("role", { ascending: false }).order("email");
+      if (error) throw new Error(error.message);
+      const { data: acc } = await db.from("user_accounts").select("email,mfa_required,last_seen_at").in("email", (data || []).map((u) => u.email));
+      const byEmail = new Map((acc || []).map((a) => [a.email, a]));
+      return json({
+        ok: true,
+        users: (data || []).map((u) => ({
+          ...u, mfa_required: Boolean(byEmail.get(u.email)?.mfa_required), last_seen_at: byEmail.get(u.email)?.last_seen_at ?? null,
+        })),
+      });
+    },
+  },
+  "user-add": {
+    schema: z.looseObject({ email: email("Enter an email address") }),
+    run: async (body, business) => {
+      const email: string = body.email;
+      const { data: old } = await db.from("business_users").select("role").eq("business", business).eq("email", email).maybeSingle();
+      if (old) return json({ error: `${email} is already the ${old.role} of this business` }, 409);
+      const { error } = await db.from("business_users").insert({ business, email, role: "admin" });
+      if (error) throw new Error(error.message);
+      return json({ ok: true });
+    },
+  },
+  "user-remove": {
+    run: async (body, business) => {
+      const email = cleanEmail(body.email);
+      const { data: old } = await db.from("business_users").select("role").eq("business", business).eq("email", email).maybeSingle();
+      if (!old) return json({ error: "Unknown user" }, 404);
+      if (old.role === "owner") return json({ error: "The owner cannot be removed: a platform administrator sets another owner" }, 409);
+      await db.from("business_users").delete().eq("business", business).eq("email", email);
+      return json({ ok: true });
+    },
+  },
+  "owner-set": {
+    schema: z.looseObject({ email: email("Enter an email address") }),
+    run: async (body, business) => {
+      const email: string = body.email;
+      const { data: biz } = await db.from("businesses").select("id").eq("id", business).maybeSingle();
+      if (!biz) return json({ error: "Unknown business" }, 400);
+      // Exactly one owner: the old owner stays as an admin.
+      await db.from("business_users").update({ role: "admin" }).eq("business", business).eq("role", "owner").neq("email", email);
+      const { error } = await db.from("business_users").upsert({ business, email, role: "owner" });
+      if (error) throw new Error(error.message);
+      return json({ ok: true });
+    },
+  },
+  "user-mfa": {
+    schema: z.looseObject({ required: z.boolean({ error: "required must be true or false" }) }),
+    run: async (body, business) => {
+      const email = cleanEmail(body.email);
+      const { data: member } = await db.from("business_users").select("email").eq("business", business).eq("email", email).maybeSingle();
+      if (!member) return json({ error: "Unknown user" }, 404);
+      const { error } = await db.from("user_accounts")
+        .upsert({ email, mfa_required: body.required, updated_at: new Date().toISOString() });
+      if (error) throw new Error(error.message);
+      return json({ ok: true });
+    },
+  },
+  "platform-settings": {
+    schema: z.looseObject({ public_read: flag("public_read"), oauth_required: flag("oauth_required"), mfa_enabled: flag("mfa_enabled") }),
+    run: async (body, business) => {
+      const patch: Record<string, unknown> = {};
+      for (const k of ["public_read", "oauth_required", "mfa_enabled"]) {
+        if (body[k] === undefined) continue;
+        patch[k] = body[k];
+      }
+      if (!Object.keys(patch).length) return json({ error: "Nothing to change" }, 400);
+      // Mandatory OAuth without a platform administrator locks everyone out of the settings (only ADMIN_PIN works).
+      if (patch.oauth_required === true && !(Deno.env.get("SUPERADMIN_EMAILS") || "").trim()) {
+        const { count } = await db.from("platform_admins").select("email", { count: "exact", head: true });
+        if (!count) return json({ error: "Set the SUPERADMIN_EMAILS secret before sign-in becomes mandatory" }, 409);
+      }
+      const { data, error } = await db.from("platform_settings")
+        .update({ ...patch, updated_at: new Date().toISOString() }).eq("id", 1)
+        .select("public_read,oauth_required,mfa_enabled").single();
+      if (error) throw new Error(error.message);
+      dropAuthCache();
+      return json({ ok: true, ...data });
+    },
+  },
+  "settings": {
+    schema: z.looseObject({
+      operation_mode: z.enum(MODES, { error: "Unknown operation mode" }).optional(),
+      admin_availability: z.enum(AVAILABILITY, { error: "Unknown availability" }).optional(),
+    }),
+    run: async (body, business) => {
+      const row: Record<string, any> = { business, updated_at: new Date().toISOString() };
+      if (body.operation_mode !== undefined) {
+        row.operation_mode = body.operation_mode;
+      }
+      if (body.admin_availability !== undefined) {
+        row.admin_availability = body.admin_availability;
+      }
+      if (body.notifications !== undefined) row.notifications = body.notifications;
+      const { data, error } = await db.from("business_settings").upsert(row).select().single();
+      if (error) throw new Error(error.message);
+      return json({ ok: true, settings: data });
+    },
+  },
+  "data": {
+    run: async (body, business) => {
+      const bad = await checkAll(body.config, body.schedule);
+      if (bad) return json({ error: bad }, 400);
+      const vapi = await saveData(business, body.config, body.schedule, "saved");
+      const answered = (Array.isArray(body.resolve_questions) ? body.resolve_questions : []).map(Number).filter(Number.isFinite);
+      if (answered.length) {
+        const now = new Date().toISOString();
+        await db.from("faq_questions").update({ status: "answered", answered_at: now, updated_at: now })
+          .eq("business", business).in("id", answered);
+      }
+      return json({ ok: true, vapi });
+    },
+  },
+  "faq-questions": {
+    run: async (body, business) => {
+      const added = await scanRules(business);
+      const { data, error } = await db.from("faq_questions").select("id,question,call_id,source,reason,hits,created_at,updated_at")
+        .eq("business", business).eq("status", "open").order("hits", { ascending: false }).order("updated_at", { ascending: false }).limit(200);
+      if (error) throw new Error(error.message);
+      return json({ ok: true, added, questions: data || [] });
+    },
+  },
+  "faq-scan": {
+    run: async (body, business) => {
+      const days = Math.min(Math.max(Number(body.days) || 30, 1), 365);
+      return json({ ok: true, ...(await scanLlm(business, days)) });
+    },
+  },
+  "reset-data": {
+    run: async (body, business) => {
+      // A business added on the desk goes back to the data it was created with; a seed set to its files.
+      const { data: first } = await db.from("business_data_history").select("config,schedule")
+        .eq("business", business).eq("note", "created").order("created_at").limit(1).maybeSingle();
+      if (first) return json({ ok: true, vapi: await saveData(business, first.config, first.schedule, "reset") });
+      await db.from("business_data").delete().eq("business", business);
+      dropConfigCache(business);
+      const { config, schedule } = await seedConfig(business);
+      config.clinic = config.clinic || config.business;
+      schedule.doctors = schedule.doctors || schedule.resources;
+      await addVersion(business, config, schedule, "reset");
+      const vapi = await pushToVapi(business, config, schedule).catch((e) => `failed: ${(e as Error).message}`);
+      return json({ ok: true, vapi });
+    },
+  },
+  "history": {
+    run: async (body, business) => {
+      if (body.business === "*") {
+        const { data, error } = await db.from("business_data_history").select("id,note,created_at")
+          .eq("business", "*").order("created_at", { ascending: false }).limit(50);
+        if (error) throw new Error(error.message);
+        return json({ ok: true, versions: data });
+      }
+      // The versions of a business with their prompt text. "differs": a rollback now makes another prompt than
+      // the stored one (the shared harness or the code changed after that version).
+      const { data, error } = await db.from("business_data_history").select("id,note,created_at,config,schedule,prompt_phone,prompt_chat")
+        .eq("business", business).order("created_at", { ascending: false }).limit(KEEP_VERSIONS + 1);
+      if (error) throw new Error(error.message);
+      const versions = [];
+      for (const v of data || []) {
+        const now = v.prompt_phone == null ? null : await promptsOf(v.config, v.schedule).catch(() => null);
+        versions.push({ id: v.id, note: v.note, created_at: v.created_at, prompt_phone: v.prompt_phone, prompt_chat: v.prompt_chat,
+          differs: now ? now.prompt_phone !== v.prompt_phone || now.prompt_chat !== v.prompt_chat : null });
+      }
+      return json({ ok: true, versions });
+    },
+  },
+  "restore": {
+    run: async (body, business) => {
+      const who = body.business === "*" ? "*" : business;
+      const { data: v } = await db.from("business_data_history").select("config,schedule")
+        .eq("business", who).eq("id", body.id).maybeSingle();
+      if (!v) return json({ error: "Unknown version" }, 400);
+      if (who === "*") return json(await saveHarness(v.config, `restored #${body.id}`));
+      return json({ ok: true, vapi: await saveData(business, v.config, v.schedule, `restored #${body.id}`) });
+    },
+  },
+  "preview": {
+    run: async (body, business) => {
+      // The prompts the draft would give, with the shared harness draft when the desk sends one.
+      const bad = await checkAll(body.config, body.schedule, body.shared);
+      if (bad) return json({ error: bad }, 400);
+      const config = structuredClone(body.config), schedule = structuredClone(body.schedule);
+      config.clinic = config.clinic || config.business;
+      schedule.doctors = schedule.doctors || schedule.resources;
+      const h = await harnessFor(config, body.shared);
+      return json({ ok: true, phone: agentPrompt(config, schedule, "phone", h), chat: agentPrompt(config, schedule, "chat", h, "(today)") });
+    },
+  },
+  "transcripts": {
+    schema: z.looseObject({ from: day, to: day }).refine((b) => b.from <= b.to, { error: DAYS_ERROR }),
+    run: async (body, business) => {
+      const from: string = body.from, to: string = body.to;
+      return json({ ok: true, ...await transcripts(business, from, to) });
+    },
+  },
+  "voice": {
+    run: async (body, business) => {
+      const voice = await voiceSettings(business);
+      return voice ? json({ ok: true, voice }) : json({ error: "This business has no Vapi assistant" }, 404);
+    },
+  },
+  "harness-get": {
+    run: async (body, business) => {
+      return json({ ok: true, defaults: HARNESS_DEFAULTS, shared: await sharedHarness() });
+    },
+  },
+  "harness": {
+    schema: z.looseObject({
+      harness: z.custom<Record<string, unknown>>((v) => Boolean(v) && typeof v === "object" && !Array.isArray(v), { error: "harness must be an object" }),
+    }),
+    run: async (body, business) => {
+      const bad = checkHarness(mergeHarness(HARNESS_DEFAULTS, body.harness));
+      if (bad) return json({ error: bad }, 400);
+      return json(await saveHarness(body.harness, "saved"));
+    },
+  },
+  "business-create": {
+    schema: z.looseObject({
+      id: text(BIZ_ID_ERROR).regex(BIZ_ID, { error: BIZ_ID_ERROR }),
+      label: text("The name is required").min(1, { error: "The name is required" }),
+      owner_email: email("The owner's email is required"),
+    }),
+    run: async (body, business) => {
+      const id: string = body.id, ownerEmail: string = body.owner_email;
+      const { data: taken } = await db.from("businesses").select("id").eq("id", id).maybeSingle();
+      const { data: hasData } = await db.from("business_data").select("business").eq("business", id).maybeSingle();
+      if (taken || hasData) return json({ error: `Business ${id} already exists` }, 400);
+      const from = normBiz(body.from);
+      const src = await loadConfig(from);
+      // A copy of the template; its name is replaced everywhere (greeting, introduction, knowledge base, key terms).
+      const oldName = String(src.config.clinic.name);
+      const newName = String(body.name || body.label).trim();
+      const swap = (v: any) => JSON.parse(JSON.stringify(v).replaceAll(oldName, newName.replace(/["\\]/g, "")));
+      const config = swap(src.config), schedule = swap(src.schedule);
+      const info = config.business || config.clinic;
+      if (body.timezone) info.timezone = String(body.timezone);
+      if (body.currency) info.currency = String(body.currency);
+      if (config.business) config.clinic = config.business;
+      delete config.harness;
+      const { error } = await db.from("businesses").insert({
+        id, label: String(body.label).trim(), label_ru: body.label_ru ? String(body.label_ru).trim() : null,
+        icon: body.icon ? String(body.icon) : null, sort: 1000,
+      });
+      if (error) throw new Error(error.message);
+      const { error: ownerError } = await db.from("business_users").insert({ business: id, email: ownerEmail, role: "owner" });
+      if (ownerError) throw new Error(ownerError.message);
+      const vapi = await saveData(id, config, schedule, "created");
+      return json({ ok: true, id, vapi });
+    },
+  },
+  "business-update": {
+    run: async (body, business) => {
+      const row: Record<string, any> = {};
+      for (const k of ["label", "label_ru", "icon"]) if (typeof body[k] === "string") row[k] = body[k].trim() || null;
+      if (row.label === null) return json({ error: "The name is required" }, 400);
+      if (typeof body.archived === "boolean") row.archived = body.archived;
+      const { data, error } = await db.from("businesses").update(row).eq("id", business).select().maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data) return json({ error: "Unknown business" }, 400);
+      return json({ ok: true, business: data });
+    },
+  },
+  "business-delete": {
+    run: async (body, business) => {
+      // "dental" stays: it is the fallback business of the backend.
+      if (body.business !== business || business === "dental") return json({ error: "This business cannot be deleted" }, 400);
+      const vapi = await deleteAssistant(business).catch((e) => `failed: ${(e as Error).message}`);
+      if (vapi.startsWith("failed")) return json({ error: `Vapi: ${vapi}` }, 500);
+      for (const t of ["business_data", "business_settings"]) await db.from(t).delete().eq("business", business);
+      await db.from("business_data_history").delete().eq("business", business);
+      await db.from("businesses").delete().eq("id", business);
+      dropConfigCache(business);
+      return json({ ok: true, vapi });
+    },
+  },
+  "booking-create": {
+    schema: z.looseObject({
+      name: text(BOOKING_ERROR).min(1, { error: BOOKING_ERROR }),
+      phone: text(BOOKING_ERROR).min(1, { error: BOOKING_ERROR }),
+      service_id: present(BOOKING_ERROR),
+      start: z.string({ error: BOOKING_ERROR }).regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/, { error: BOOKING_ERROR }),
+    }),
+    run: async (body, business) => {
+      const name = String(body.name || "").trim(), phone = String(body.phone || "").trim();
+      const { action: _a, business: _b, ...args } = body;
+      const out: any = await bookSlot({ ...args, name, phone }, null, true, business);
+      if (out?.error) return json(out, 409);
+      const { data } = await db.from("appointments").select("*").eq("id", out.appointment_id).single();
+      return json({ ok: true, appointment: data, ...out });
+    },
+  },
+  "task": {
+    schema: z.looseObject({ status: z.enum(TASK_STATUSES, { error: "Unknown task status" }) }),
+    run: async (body, business) => {
+      const { data, error } = await db.from("tasks").update({ status: body.status }).eq("id", body.id).select().single();
+      if (error) throw new Error(error.message);
+      return json({ ok: true, task: data });
+    },
+  },
+  "chat-join": {
+    run: async (body, business) => {
+      await joinChat(body.call_id);
+      return json({ ok: true });
+    },
+  },
+  "takeover": {
+    run: async (body, business) => {
+      return json(await takeOver(body.call_id));
+    },
+  },
+  "photo-upload": {
+    schema: z.looseObject({ type: z.enum(Object.keys(PHOTO_EXT), { error: "The photo must be JPEG, PNG or WebP" }) }),
+    run: async (body, business) => {
+      // Signed upload URL for a catalog photo (the page uploads the file itself) and its public URL.
+      const ext = PHOTO_EXT[body.type];
+      const path = `${business}/${crypto.randomUUID()}.${ext}`;
+      const { data, error } = await db.storage.from("photos").createSignedUploadUrl(path);
+      if (error) throw new Error(error.message);
+      return json({ ok: true, path: data.path, token: data.token, url: db.storage.from("photos").getPublicUrl(path).data.publicUrl });
+    },
+  },
+  "recording-upload": {
+    run: async (body, business) => {
+      // Signed upload URL for the administrator's recording of a fake call (the page uploads the file itself).
+      const { data: call } = await db.from("calls").select("id").eq("id", body.call_id).maybeSingle();
+      if (!call) return json({ error: "Unknown call" }, 400);
+      const ext = body.ext === "m4a" ? "m4a" : "webm";
+      const { data, error } = await db.storage.from("recordings").createSignedUploadUrl(`${call.id}/admin-${Date.now()}.${ext}`);
+      if (error) throw new Error(error.message);
+      return json({ path: data.path, token: data.token });
+    },
+  },
+  "recording-saved": {
+    run: async (body, business) => {
+      const path = String(body.path || "");
+      if (!body.call_id || !path.startsWith(`${body.call_id}/`)) return json({ error: "Bad recording path" }, 400);
+      const url = db.storage.from("recordings").getPublicUrl(path).data.publicUrl;
+      const { error } = await db.from("calls").update({ admin_recording_url: url }).eq("id", body.call_id);
+      if (error) throw new Error(error.message);
+      return json({ ok: true, url });
+    },
+  },
+  "recording-link": {
+    run: async (body, business) => {
+      // Vapi answers with a 302 redirect to a signed download URL that expires soon: the page asks again each time.
+      const { data: call } = await db.from("calls").select("vapi_call_id").eq("id", String(body.call_id || "")).maybeSingle();
+      if (!call?.vapi_call_id) return json({ error: "This call has no AI assistant recording" }, 404);
+      const r = await fetch(`https://api.vapi.ai/call/${encodeURIComponent(call.vapi_call_id)}/mono-recording`, {
+        headers: { Authorization: `Bearer ${env("VAPI_API_KEY")}` }, redirect: "manual",
+      });
+      const url = r.headers.get("location");
+      await r.body?.cancel();
+      if (r.status >= 300 && r.status < 400 && url) return json({ ok: true, url });
+      return json({ error: `Vapi did not give the recording (HTTP ${r.status})` }, r.status === 404 ? 404 : 502);
+    },
+  },
+  "chat-end": {
+    run: async (body, business) => {
+      // The administrator ends a chat they took over; the visitor's page sees the ended call over Realtime.
+      const { data: call } = await db.from("calls").select("channel,status,outcome").eq("id", body.call_id).single();
+      if (call?.channel !== "chat") return json({ error: "Not a chat" }, 400);
+      if (call.status !== "ended") {
+        const { data: appt } = await db.from("appointments").select("id").eq("call_id", body.call_id).eq("status", "filled").limit(1);
+        await db.from("calls").update({
+          status: "ended", ended_at: new Date().toISOString(), outcome: call.outcome ?? (appt?.length ? "booked" : null),
+        }).eq("id", body.call_id);
+        await systemMessage(body.call_id, "The administrator ended the chat");
       }
       return json({ ok: true });
+    },
+  },
+  "phone-line": {
+    run: async (body, business) => {
+      return json(await switchPhoneLine(business));
+    },
+  },
+  "chat-reply": {
+    schema: z.looseObject({ call_id: present(CHAT_REPLY_ERROR), text: present(CHAT_REPLY_ERROR) }),
+    run: async (body, business) => {
+      await joinChat(body.call_id);
+      await db.from("call_messages").insert({ call_id: body.call_id, speaker: "admin", text: String(body.text) });
+      const out = await observe(body.call_id).catch((e) => ({ error: (e as Error).message }));
+      return json({ ok: true, ...out });
+    },
+  },
+  "reminders": {
+    run: async (body, business) => {
+      const list = body.business
+        ? [business]
+        : ["dental", ...((await db.from("businesses").select("id").eq("archived", false)).data || []).map((r: any) => r.id)];
+      let sent = 0;
+      for (const b of new Set(list)) sent += await sendDueReminders(b);
+      return json({ ok: true, sent });
+    },
+  },
+};
+
+/* ---------- HTTP (Hono) ---------- */
+
+const app = new Hono();
+app.use("*", cors({ origin: "*", allowHeaders: CORS["Access-Control-Allow-Headers"].split(", "), allowMethods: ["POST", "OPTIONS"] }));
+
+app.post("*", async (c) => {
+  const body = await c.req.json<Record<string, any>>();
+  const business = normBiz(body.business);
+  const who = await whoIs(c.req.raw);
+  if (body.action === "whoami") return json(await whoAmI(who));
+  if (body.action === "seen") {
+    // Any signed-in user: the time for the Activity column of the Users page.
+    if (who?.email && !who.service) {
+      await db.from("user_accounts").upsert({ email: who.email, last_seen_at: new Date().toISOString() }, { onConflict: "email" });
     }
-    await authorize(who, String(body.action || ""), body, business);
-    switch (body.action) {
-      case "users-list": {
-        const { data, error } = await db.from("business_users").select("email,role,created_at")
-          .eq("business", business).order("role", { ascending: false }).order("email");
-        if (error) throw new Error(error.message);
-        const { data: acc } = await db.from("user_accounts").select("email,mfa_required,last_seen_at").in("email", (data || []).map((u) => u.email));
-        const byEmail = new Map((acc || []).map((a) => [a.email, a]));
-        return json({
-          ok: true,
-          users: (data || []).map((u) => ({
-            ...u, mfa_required: Boolean(byEmail.get(u.email)?.mfa_required), last_seen_at: byEmail.get(u.email)?.last_seen_at ?? null,
-          })),
-        });
-      }
-
-      case "user-add": {
-        const email = cleanEmail(body.email);
-        if (!EMAIL.test(email)) return json({ error: "Enter an email address" }, 400);
-        const { data: old } = await db.from("business_users").select("role").eq("business", business).eq("email", email).maybeSingle();
-        if (old) return json({ error: `${email} is already the ${old.role} of this business` }, 409);
-        const { error } = await db.from("business_users").insert({ business, email, role: "admin" });
-        if (error) throw new Error(error.message);
-        return json({ ok: true });
-      }
-
-      case "user-remove": {
-        const email = cleanEmail(body.email);
-        const { data: old } = await db.from("business_users").select("role").eq("business", business).eq("email", email).maybeSingle();
-        if (!old) return json({ error: "Unknown user" }, 404);
-        if (old.role === "owner") return json({ error: "The owner cannot be removed: a platform administrator sets another owner" }, 409);
-        await db.from("business_users").delete().eq("business", business).eq("email", email);
-        return json({ ok: true });
-      }
-
-      case "owner-set": {
-        const email = cleanEmail(body.email);
-        if (!EMAIL.test(email)) return json({ error: "Enter an email address" }, 400);
-        const { data: biz } = await db.from("businesses").select("id").eq("id", business).maybeSingle();
-        if (!biz) return json({ error: "Unknown business" }, 400);
-        // Exactly one owner: the old owner stays as an admin.
-        await db.from("business_users").update({ role: "admin" }).eq("business", business).eq("role", "owner").neq("email", email);
-        const { error } = await db.from("business_users").upsert({ business, email, role: "owner" });
-        if (error) throw new Error(error.message);
-        return json({ ok: true });
-      }
-
-      case "user-mfa": {
-        const email = cleanEmail(body.email);
-        if (typeof body.required !== "boolean") return json({ error: "required must be true or false" }, 400);
-        const { data: member } = await db.from("business_users").select("email").eq("business", business).eq("email", email).maybeSingle();
-        if (!member) return json({ error: "Unknown user" }, 404);
-        const { error } = await db.from("user_accounts")
-          .upsert({ email, mfa_required: body.required, updated_at: new Date().toISOString() });
-        if (error) throw new Error(error.message);
-        return json({ ok: true });
-      }
-
-      case "platform-settings": {
-        const patch: Record<string, unknown> = {};
-        for (const k of ["public_read", "oauth_required", "mfa_enabled"]) {
-          if (body[k] === undefined) continue;
-          if (typeof body[k] !== "boolean") return json({ error: `${k} must be true or false` }, 400);
-          patch[k] = body[k];
-        }
-        if (!Object.keys(patch).length) return json({ error: "Nothing to change" }, 400);
-        // Mandatory OAuth without a platform administrator locks everyone out of the settings (only ADMIN_PIN works).
-        if (patch.oauth_required === true && !(Deno.env.get("SUPERADMIN_EMAILS") || "").trim()) {
-          const { count } = await db.from("platform_admins").select("email", { count: "exact", head: true });
-          if (!count) return json({ error: "Set the SUPERADMIN_EMAILS secret before sign-in becomes mandatory" }, 409);
-        }
-        const { data, error } = await db.from("platform_settings")
-          .update({ ...patch, updated_at: new Date().toISOString() }).eq("id", 1)
-          .select("public_read,oauth_required,mfa_enabled").single();
-        if (error) throw new Error(error.message);
-        dropAuthCache();
-        return json({ ok: true, ...data });
-      }
-
-      case "settings": {
-        const row: Record<string, any> = { business, updated_at: new Date().toISOString() };
-        if (body.operation_mode !== undefined) {
-          if (!MODES.includes(body.operation_mode)) return json({ error: "Unknown operation mode" }, 400);
-          row.operation_mode = body.operation_mode;
-        }
-        if (body.admin_availability !== undefined) {
-          if (!AVAILABILITY.includes(body.admin_availability)) return json({ error: "Unknown availability" }, 400);
-          row.admin_availability = body.admin_availability;
-        }
-        if (body.notifications !== undefined) row.notifications = body.notifications;
-        const { data, error } = await db.from("business_settings").upsert(row).select().single();
-        if (error) throw new Error(error.message);
-        return json({ ok: true, settings: data });
-      }
-
-      case "data": {
-        const bad = await checkAll(body.config, body.schedule);
-        if (bad) return json({ error: bad }, 400);
-        const vapi = await saveData(business, body.config, body.schedule, "saved");
-        const answered = (Array.isArray(body.resolve_questions) ? body.resolve_questions : []).map(Number).filter(Number.isFinite);
-        if (answered.length) {
-          const now = new Date().toISOString();
-          await db.from("faq_questions").update({ status: "answered", answered_at: now, updated_at: now })
-            .eq("business", business).in("id", answered);
-        }
-        return json({ ok: true, vapi });
-      }
-
-      case "faq-questions": {
-        const added = await scanRules(business);
-        const { data, error } = await db.from("faq_questions").select("id,question,call_id,source,reason,hits,created_at,updated_at")
-          .eq("business", business).eq("status", "open").order("hits", { ascending: false }).order("updated_at", { ascending: false }).limit(200);
-        if (error) throw new Error(error.message);
-        return json({ ok: true, added, questions: data || [] });
-      }
-
-      case "faq-scan": {
-        const days = Math.min(Math.max(Number(body.days) || 30, 1), 365);
-        return json({ ok: true, ...(await scanLlm(business, days)) });
-      }
-
-      case "reset-data": {
-        // A business added on the desk goes back to the data it was created with; a seed set to its files.
-        const { data: first } = await db.from("business_data_history").select("config,schedule")
-          .eq("business", business).eq("note", "created").order("created_at").limit(1).maybeSingle();
-        if (first) return json({ ok: true, vapi: await saveData(business, first.config, first.schedule, "reset") });
-        await db.from("business_data").delete().eq("business", business);
-        dropConfigCache(business);
-        const { config, schedule } = await seedConfig(business);
-        config.clinic = config.clinic || config.business;
-        schedule.doctors = schedule.doctors || schedule.resources;
-        await addVersion(business, config, schedule, "reset");
-        const vapi = await pushToVapi(business, config, schedule).catch((e) => `failed: ${(e as Error).message}`);
-        return json({ ok: true, vapi });
-      }
-
-      case "history": {
-        if (body.business === "*") {
-          const { data, error } = await db.from("business_data_history").select("id,note,created_at")
-            .eq("business", "*").order("created_at", { ascending: false }).limit(50);
-          if (error) throw new Error(error.message);
-          return json({ ok: true, versions: data });
-        }
-        // The versions of a business with their prompt text. "differs": a rollback now makes another prompt than
-        // the stored one (the shared harness or the code changed after that version).
-        const { data, error } = await db.from("business_data_history").select("id,note,created_at,config,schedule,prompt_phone,prompt_chat")
-          .eq("business", business).order("created_at", { ascending: false }).limit(KEEP_VERSIONS + 1);
-        if (error) throw new Error(error.message);
-        const versions = [];
-        for (const v of data || []) {
-          const now = v.prompt_phone == null ? null : await promptsOf(v.config, v.schedule).catch(() => null);
-          versions.push({ id: v.id, note: v.note, created_at: v.created_at, prompt_phone: v.prompt_phone, prompt_chat: v.prompt_chat,
-            differs: now ? now.prompt_phone !== v.prompt_phone || now.prompt_chat !== v.prompt_chat : null });
-        }
-        return json({ ok: true, versions });
-      }
-
-      case "restore": {
-        const who = body.business === "*" ? "*" : business;
-        const { data: v } = await db.from("business_data_history").select("config,schedule")
-          .eq("business", who).eq("id", body.id).maybeSingle();
-        if (!v) return json({ error: "Unknown version" }, 400);
-        if (who === "*") return json(await saveHarness(v.config, `restored #${body.id}`));
-        return json({ ok: true, vapi: await saveData(business, v.config, v.schedule, `restored #${body.id}`) });
-      }
-
-      case "preview": {
-        // The prompts the draft would give, with the shared harness draft when the desk sends one.
-        const bad = await checkAll(body.config, body.schedule, body.shared);
-        if (bad) return json({ error: bad }, 400);
-        const config = structuredClone(body.config), schedule = structuredClone(body.schedule);
-        config.clinic = config.clinic || config.business;
-        schedule.doctors = schedule.doctors || schedule.resources;
-        const h = await harnessFor(config, body.shared);
-        return json({ ok: true, phone: agentPrompt(config, schedule, "phone", h), chat: agentPrompt(config, schedule, "chat", h, "(today)") });
-      }
-
-      case "transcripts": {
-        const from = String(body.from || ""), to = String(body.to || "");
-        if (!DAY.test(from) || !DAY.test(to) || from > to) return json({ error: "from and to must be days YYYY-MM-DD, from <= to" }, 400);
-        return json({ ok: true, ...await transcripts(business, from, to) });
-      }
-
-      case "voice": {
-        const voice = await voiceSettings(business);
-        return voice ? json({ ok: true, voice }) : json({ error: "This business has no Vapi assistant" }, 404);
-      }
-
-      case "harness-get":
-        return json({ ok: true, defaults: HARNESS_DEFAULTS, shared: await sharedHarness() });
-
-      case "harness": {
-        if (!body.harness || typeof body.harness !== "object" || Array.isArray(body.harness)) return json({ error: "harness must be an object" }, 400);
-        const bad = checkHarness(mergeHarness(HARNESS_DEFAULTS, body.harness));
-        if (bad) return json({ error: bad }, 400);
-        return json(await saveHarness(body.harness, "saved"));
-      }
-
-      case "business-create": {
-        const id = String(body.id || "").trim();
-        if (!BIZ_ID.test(id)) return json({ error: "The id: 1-32 small Latin letters, digits, - or _" }, 400);
-        if (!String(body.label || "").trim()) return json({ error: "The name is required" }, 400);
-        const ownerEmail = cleanEmail(body.owner_email);
-        if (!EMAIL.test(ownerEmail)) return json({ error: "The owner's email is required" }, 400);
-        const { data: taken } = await db.from("businesses").select("id").eq("id", id).maybeSingle();
-        const { data: hasData } = await db.from("business_data").select("business").eq("business", id).maybeSingle();
-        if (taken || hasData) return json({ error: `Business ${id} already exists` }, 400);
-        const from = normBiz(body.from);
-        const src = await loadConfig(from);
-        // A copy of the template; its name is replaced everywhere (greeting, introduction, knowledge base, key terms).
-        const oldName = String(src.config.clinic.name);
-        const newName = String(body.name || body.label).trim();
-        const swap = (v: any) => JSON.parse(JSON.stringify(v).replaceAll(oldName, newName.replace(/["\\]/g, "")));
-        const config = swap(src.config), schedule = swap(src.schedule);
-        const info = config.business || config.clinic;
-        if (body.timezone) info.timezone = String(body.timezone);
-        if (body.currency) info.currency = String(body.currency);
-        if (config.business) config.clinic = config.business;
-        delete config.harness;
-        const { error } = await db.from("businesses").insert({
-          id, label: String(body.label).trim(), label_ru: body.label_ru ? String(body.label_ru).trim() : null,
-          icon: body.icon ? String(body.icon) : null, sort: 1000,
-        });
-        if (error) throw new Error(error.message);
-        const { error: ownerError } = await db.from("business_users").insert({ business: id, email: ownerEmail, role: "owner" });
-        if (ownerError) throw new Error(ownerError.message);
-        const vapi = await saveData(id, config, schedule, "created");
-        return json({ ok: true, id, vapi });
-      }
-
-      case "business-update": {
-        const row: Record<string, any> = {};
-        for (const k of ["label", "label_ru", "icon"]) if (typeof body[k] === "string") row[k] = body[k].trim() || null;
-        if (row.label === null) return json({ error: "The name is required" }, 400);
-        if (typeof body.archived === "boolean") row.archived = body.archived;
-        const { data, error } = await db.from("businesses").update(row).eq("id", business).select().maybeSingle();
-        if (error) throw new Error(error.message);
-        if (!data) return json({ error: "Unknown business" }, 400);
-        return json({ ok: true, business: data });
-      }
-
-      case "business-delete": {
-        // "dental" stays: it is the fallback business of the backend.
-        if (body.business !== business || business === "dental") return json({ error: "This business cannot be deleted" }, 400);
-        const vapi = await deleteAssistant(business).catch((e) => `failed: ${(e as Error).message}`);
-        if (vapi.startsWith("failed")) return json({ error: `Vapi: ${vapi}` }, 500);
-        for (const t of ["business_data", "business_settings"]) await db.from(t).delete().eq("business", business);
-        await db.from("business_data_history").delete().eq("business", business);
-        await db.from("businesses").delete().eq("id", business);
-        dropConfigCache(business);
-        return json({ ok: true, vapi });
-      }
-
-      case "booking-create": {
-        const name = String(body.name || "").trim(), phone = String(body.phone || "").trim();
-        if (!name || !phone || !body.service_id || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(body.start || ""))) {
-          return json({ error: "Name, phone, service and time are necessary" }, 400);
-        }
-        const { action: _a, business: _b, ...args } = body;
-        const out: any = await bookSlot({ ...args, name, phone }, null, true, business);
-        if (out?.error) return json(out, 409);
-        const { data } = await db.from("appointments").select("*").eq("id", out.appointment_id).single();
-        return json({ ok: true, appointment: data, ...out });
-      }
-      case "task": {
-        if (!TASK_STATUSES.includes(body.status)) return json({ error: "Unknown task status" }, 400);
-        const { data, error } = await db.from("tasks").update({ status: body.status }).eq("id", body.id).select().single();
-        if (error) throw new Error(error.message);
-        return json({ ok: true, task: data });
-      }
-
-      case "chat-join":
-        await joinChat(body.call_id);
-        return json({ ok: true });
-
-      case "takeover":
-        return json(await takeOver(body.call_id));
-
-      case "photo-upload": {
-        // Signed upload URL for a catalog photo (the page uploads the file itself) and its public URL.
-        const ext = PHOTO_EXT[String(body.type || "")];
-        if (!ext) return json({ error: "The photo must be JPEG, PNG or WebP" }, 400);
-        const path = `${business}/${crypto.randomUUID()}.${ext}`;
-        const { data, error } = await db.storage.from("photos").createSignedUploadUrl(path);
-        if (error) throw new Error(error.message);
-        return json({ ok: true, path: data.path, token: data.token, url: db.storage.from("photos").getPublicUrl(path).data.publicUrl });
-      }
-
-      case "recording-upload": {
-        // Signed upload URL for the administrator's recording of a fake call (the page uploads the file itself).
-        const { data: call } = await db.from("calls").select("id").eq("id", body.call_id).maybeSingle();
-        if (!call) return json({ error: "Unknown call" }, 400);
-        const ext = body.ext === "m4a" ? "m4a" : "webm";
-        const { data, error } = await db.storage.from("recordings").createSignedUploadUrl(`${call.id}/admin-${Date.now()}.${ext}`);
-        if (error) throw new Error(error.message);
-        return json({ path: data.path, token: data.token });
-      }
-
-      case "recording-saved": {
-        const path = String(body.path || "");
-        if (!body.call_id || !path.startsWith(`${body.call_id}/`)) return json({ error: "Bad recording path" }, 400);
-        const url = db.storage.from("recordings").getPublicUrl(path).data.publicUrl;
-        const { error } = await db.from("calls").update({ admin_recording_url: url }).eq("id", body.call_id);
-        if (error) throw new Error(error.message);
-        return json({ ok: true, url });
-      }
-
-      case "recording-link": {
-        // Vapi answers with a 302 redirect to a signed download URL that expires soon: the page asks again each time.
-        const { data: call } = await db.from("calls").select("vapi_call_id").eq("id", String(body.call_id || "")).maybeSingle();
-        if (!call?.vapi_call_id) return json({ error: "This call has no AI assistant recording" }, 404);
-        const r = await fetch(`https://api.vapi.ai/call/${encodeURIComponent(call.vapi_call_id)}/mono-recording`, {
-          headers: { Authorization: `Bearer ${env("VAPI_API_KEY")}` }, redirect: "manual",
-        });
-        const url = r.headers.get("location");
-        await r.body?.cancel();
-        if (r.status >= 300 && r.status < 400 && url) return json({ ok: true, url });
-        return json({ error: `Vapi did not give the recording (HTTP ${r.status})` }, r.status === 404 ? 404 : 502);
-      }
-
-      case "chat-end": {
-        // The administrator ends a chat they took over; the visitor's page sees the ended call over Realtime.
-        const { data: call } = await db.from("calls").select("channel,status,outcome").eq("id", body.call_id).single();
-        if (call?.channel !== "chat") return json({ error: "Not a chat" }, 400);
-        if (call.status !== "ended") {
-          const { data: appt } = await db.from("appointments").select("id").eq("call_id", body.call_id).eq("status", "filled").limit(1);
-          await db.from("calls").update({
-            status: "ended", ended_at: new Date().toISOString(), outcome: call.outcome ?? (appt?.length ? "booked" : null),
-          }).eq("id", body.call_id);
-          await systemMessage(body.call_id, "The administrator ended the chat");
-        }
-        return json({ ok: true });
-      }
-
-      case "phone-line":
-        return json(await switchPhoneLine(business));
-
-      case "chat-reply": {
-        if (!body.call_id || !body.text) return json({ error: "call_id and text are required" }, 400);
-        await joinChat(body.call_id);
-        await db.from("call_messages").insert({ call_id: body.call_id, speaker: "admin", text: String(body.text) });
-        const out = await observe(body.call_id).catch((e) => ({ error: (e as Error).message }));
-        return json({ ok: true, ...out });
-      }
-
-      case "reminders": {
-        const list = body.business
-          ? [business]
-          : ["dental", ...((await db.from("businesses").select("id").eq("archived", false)).data || []).map((r: any) => r.id)];
-        let sent = 0;
-        for (const b of new Set(list)) sent += await sendDueReminders(b);
-        return json({ ok: true, sent });
-      }
-    }
-    return json({ error: "Unknown action" }, 400);
-  } catch (e) {
-    const denied = deniedResponse(e);
-    if (denied) return denied;
-    console.error(e);
-    return json({ error: (e as Error).message }, 500);
+    return json({ ok: true });
   }
+  const name = String(body.action || "");
+  await authorize(who, name, body, business);
+  const action = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : undefined;
+  if (!action) return json({ error: "Unknown action" }, 400);
+  if (!action.schema) return action.run(body, business);
+  const checked = action.schema.safeParse(body);
+  if (!checked.success) return json({ error: checked.error.issues[0].message }, 400);
+  return action.run(checked.data, business);
 });
+
+app.onError((e) => {
+  const denied = deniedResponse(e);
+  if (denied) return denied;
+  console.error(e);
+  return json({ error: (e as Error).message }, 500);
+});
+
+Deno.serve(app.fetch);

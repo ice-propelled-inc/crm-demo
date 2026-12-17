@@ -2,8 +2,8 @@
  * One Supabase client with the session serves the desk: its REST and Realtime requests carry the user's token,
  * so the read rules (RLS) of the database see who reads. */
 import { create } from 'zustand';
-import { createClient, type Provider, type SupabaseClient } from '@supabase/supabase-js';
-import { CFG, functionsBase, isLiveConfigured } from '@/config';
+import { createClient, FunctionsHttpError, type Provider, type SupabaseClient } from '@supabase/supabase-js';
+import { CFG, isLiveConfigured } from '@/config';
 
 export type Role = 'owner' | 'admin';
 export interface Me {
@@ -44,18 +44,14 @@ export function authClient(): SupabaseClient | null {
   return client;
 }
 
-/** The bearer token for Edge Functions and REST: the user's session, else the anon key. */
-export const bearer = () => useAuth.getState().token || CFG.supabaseAnonKey || '';
 
 async function loadMe(): Promise<Me> {
-  const r = await fetch(`${functionsBase()}/admin`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey || '', Authorization: `Bearer ${bearer()}` },
-    body: JSON.stringify({ action: 'whoami' }),
-  });
-  const me = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(me.error || `whoami: HTTP ${r.status}`);
-  return me as Me;
+  const { data, error } = await authClient()!.functions.invoke<Me>('admin', { body: { action: 'whoami' } });
+  if (error) {
+    const out = error instanceof FunctionsHttpError ? await (error.context as Response).json().catch(() => ({})) : {};
+    throw new Error(out.error || `whoami: ${error.message}`);
+  }
+  return data as Me;
 }
 
 let onChange: (() => void) | null = null;
@@ -64,11 +60,7 @@ let onChange: (() => void) | null = null;
 function seen() {
   const { token, me } = useAuth.getState();
   if (!token || !me?.signed_in || document.visibilityState !== 'visible') return;
-  fetch(`${functionsBase()}/admin`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey || '', Authorization: `Bearer ${bearer()}` },
-    body: JSON.stringify({ action: 'seen' }),
-  }).catch(() => {});
+  authClient()?.functions.invoke('admin', { body: { action: 'seen' } }).catch(() => {});
 }
 let seenTimer: ReturnType<typeof setInterval> | null = null;
 function startSeen() {
