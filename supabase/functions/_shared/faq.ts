@@ -12,7 +12,7 @@ export type Found = { question: string; call_id?: string | null; source: "rule" 
 
 export const normQ = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-// Replies of the AI that show it did not have the answer (English and Russian).
+// Replies of the AI that show it did not have the answer (English, Russian, French and Mandarin Chinese).
 const NO_ANSWER = new RegExp([
   "\\bi (?:don'?t|do not) know\\b", "\\bi'?m not sure\\b", "\\bi am not sure\\b",
   "\\bi (?:don'?t|do not) have (?:that|this|any|the|specific|exact|more) (?:information|info|details|data)",
@@ -22,12 +22,15 @@ const NO_ANSWER = new RegExp([
   "\\bwill (?:get back to you|call you back)\\b",
   "не знаю", "не уверен", "нет (?:такой |этой |точной )?информации", "не могу (?:сказать|ответить|подтвердить)",
   "уточн(?:ю|им|ит)", "свяж(?:ется|утся)", "перезвон",
+  "je ne sais pas", "je ne suis pas s[uû]re?", "je n'ai pas (?:cette |d'|l')?information", "pas d'information",
+  "je ne peux pas (?:r[ée]pondre|confirmer|dire|vous dire)", "vous rappeler",
+  "不知道", "不确定", "没有(?:相关|这方面的|具体的)?信息", "无法(?:回答|确认|提供)", "回电", "联系您",
 ].join("|"), "i");
 
 // System messages of a handoff to the administrator (chat and voice).
 const HANDOFF = /inviting the administrator|transferring|handoff|did not join|no answer in \d+ s/i;
 // A request to speak to a person is not a knowledge question.
-export const ASK_PERSON = /\b(human|person|operator|administrator|admin|manager|somebody|someone|real person|agent)\b|человек|оператор|администратор|менеджер/i;
+export const ASK_PERSON = /\b(human|person|operator|administrator|admin|manager|somebody|someone|real person|agent|humain|personne|op[ée]rateur|administrateur|responsable)\b|человек|оператор|администратор|менеджер|人工|真人|客服|管理员|经理/i;
 
 export const words = (s: string) => new Set(normQ(s).split(" ").filter((w) => w.length > 2));
 export const similar = (a: Set<string>, b: Set<string>) => {
@@ -37,11 +40,13 @@ export const similar = (a: Set<string>, b: Set<string>) => {
   return same / (a.size + b.size - same) >= 0.6;
 };
 // A customer turn that can be a knowledge question: a question word or "?", at least 4 words, not a line check.
-const LINE_CHECK = /\b(are you (?:still )?(?:here|there)|can you hear|hear you|hello|wait a (?:sec|second|moment|minute))\b|вы здесь|слышите/i;
-const Q_WORD = /^(?:what|when|where|why|who|which|how|can|could|do|does|did|is|are|will|would|should|have|has)\b|\b(?:what|when|where|why|which|how much|how many|how long|wonder|wondering|want to know|tell me about)\b|когда|сколько|почему|какой|какая|какие|можно ли|есть ли|как /i;
+const LINE_CHECK = /\b(are you (?:still )?(?:here|there)|can you hear|hear you|hello|wait a (?:sec|second|moment|minute))\b|вы здесь|слышите|vous [êe]tes l[àa]|vous m'entendez|allô|你还在吗|听得到|听见/i;
+const Q_WORD = /^(?:what|when|where|why|who|which|how|can|could|do|does|did|is|are|will|would|should|have|has)\b|\b(?:what|when|where|why|which|how much|how many|how long|wonder|wondering|want to know|tell me about)\b|когда|сколько|почему|какой|какая|какие|можно ли|есть ли|как |\b(?:quand|combien|pourquoi|quel|quelle|quels|quelles|comment|est-ce que|où)\b|什么|多少|几点|为什么|怎么|哪|吗|呢/i;
+// Chinese has no spaces between words: 8 Han characters count as 5 words.
 export const isQuestion = (t: string) => {
   const n = normQ(t).split(" ").filter((w) => /\p{L}/u.test(w)).length;
-  return n >= 5 && !LINE_CHECK.test(t) && (t.includes("?") || Q_WORD.test(t.trim()));
+  const han = (t.match(/\p{Script=Han}/gu) || []).length;
+  return (n >= 5 || han >= 8) && !LINE_CHECK.test(t) && (/[?？]/.test(t) || Q_WORD.test(t.trim()));
 };
 const clip = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 300);
 

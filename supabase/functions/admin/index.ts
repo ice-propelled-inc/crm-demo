@@ -56,6 +56,7 @@ import { z } from "npm:zod@4.6.7";
 import { CORS, db, dropConfigCache, env, json, loadConfig, normBiz, seedConfig, systemMessage } from "../_shared/common.ts";
 import { authSettings, businessOfCall, Denied, deniedResponse, dropAuthCache, requirePlatform, requireRole, whoAmI, whoIs, type Who } from "../_shared/auth.ts";
 import { agentPrompt, deleteAssistant, pushToVapi, switchPhoneLine, voiceSettings } from "../_shared/prompt.ts";
+import { LANGUAGES } from "../_shared/languages.ts";
 import { checkHarness, dropHarnessCache, HARNESS_DEFAULTS, harnessFor, mergeHarness, sharedHarness } from "../_shared/harness.ts";
 import { observe } from "../_shared/observer.ts";
 import { bookSlot } from "../_shared/tools.ts";
@@ -107,6 +108,11 @@ function checkData(config: any, schedule: any): string | null {
   if (!String(h.say_before_transfer || "").trim()) return "The phrase before the transfer is required";
   if (!String(h.admin_no_answer?.say || "").trim()) return "The phrase when nobody answers is required";
   if (config.harness !== undefined && (typeof config.harness !== "object" || Array.isArray(config.harness))) return "config.harness must be an object";
+  if (config.languages !== undefined) {
+    const l = config.languages;
+    if (!Array.isArray(l) || !l.length || l.some((c: any) => !(c in LANGUAGES))) return `config.languages must list codes from: ${Object.keys(LANGUAGES).join(", ")}`;
+    if (dupe(l)) return `Language ${dupe(l)} is listed twice`;
+  }
   if (config.catalog !== undefined) {
     if (!Array.isArray(config.catalog)) return "config.catalog must be a list";
     const item = config.catalog.find((x: any) => !String(x?.name || "").trim());

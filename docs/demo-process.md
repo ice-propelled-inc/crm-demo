@@ -365,7 +365,8 @@ The database keeps all data that the voice agent, the chat AI and the UC2 observ
 - The knowledge base.
 - The AI rules (slot selection, no medical advice, insurance) and the handoff triggers.
 - The operation mode, the timeouts and the notification settings.
-- The speech-to-text settings: model, language `en`, key terms (services, doctor names).
+- The languages of the AI assistant (`languages`, see 10.27).
+- The speech-to-text settings: model, key terms (services, doctor names).
 
 The system makes three prompts from this data:
 
@@ -746,3 +747,25 @@ The tab shows only when `config.catalog` exists. The `data` action checks the na
   placeholders, a placeholder without a value stays as written.
 - Charts: Recharts for the 7-day chart, the funnel and the intake progress ring (`desk/src/components/charts.tsx`).
 - The main desk chunk grows from about 357 KB to about 562 KB (gzip), most of it is Recharts.
+
+### 10.27 Languages of the AI assistant
+
+- Each business has a list of languages in its data: `languages` in `agent-config.json`. You can use English
+  (`en`), Mandarin Chinese (`zh`), French (`fr`) and Russian (`ru`). All six businesses have the four languages.
+  Without the list, the assistant speaks English only.
+- To change the list, go to the desk: **AI assistant**, **Script and rules**, **Languages**. One language always
+  stays on. When you save, the assistant in Vapi is updated.
+- The prompt (phone and chat) gets one rule: reply in the language of the customer, and change the language when
+  the customer changes it. The business data stays in English. The AI translates it in the replies. The ids,
+  dates, times and tool arguments do not change.
+- Phone, more than one language: the Deepgram nova-3 speech recognition uses `language: "multi"` (it finds the
+  language of each phrase). The Vapi voice uses version 2 with `language: "auto"` (it speaks the language of each
+  reply). One language: the speech recognition and the voice use that language code.
+- The speech recognition of the desk (staff calls) uses the same language setting.
+- The rules for unclear speech and silence do not ask the caller to speak English. The AI answers in the language
+  of the conversation.
+- Open questions: the check for "the AI did not know the answer" also finds French and Chinese phrases. A Chinese
+  question counts when it has 8 or more Chinese characters. A repeated Chinese question is not found, because the
+  check compares words and Chinese has no spaces.
+- The greeting (the `greet` step of the script) stays in English. The caller can speak another language after it.
+- Code: `supabase/functions/_shared/languages.ts` (backend) and `desk/src/lib/languages.ts` (desk).

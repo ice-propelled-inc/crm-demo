@@ -178,10 +178,10 @@
     "admin_busy_or_offline": "Do not transfer. Say the admin_no_answer text, save a Draft and create a callback task (urgent_callback for an urgent case)."
   },
 
+  "languages": ["en", "zh", "fr", "ru"],
   "speech_to_text": {
     "provider": "deepgram",
     "model": "nova-3",
-    "language": "en",
     "keyterms": [
       "Bright Smile Dental",
       "Carter", "Chen", "Rossi",
@@ -320,8 +320,8 @@
   ],
 
   "prompts": {
-    "agent": "You are the phone assistant of {clinic.name}. Talk to the caller in English, follow the script, the rules and the handoff triggers, use only the knowledge base and the services list, and call the tools.",
-    "chat": "You are the web chat assistant of {clinic.name}. Write to the visitor in English, follow the same script, rules and handoff triggers as the phone assistant, use only the knowledge base and the services list, call the tools, and ask for the phone number.",
+    "agent": "You are the phone assistant of {clinic.name}. Talk to the caller, follow the script, the rules and the handoff triggers, use only the knowledge base and the services list, and call the tools.",
+    "chat": "You are the web chat assistant of {clinic.name}. Write to the visitor, follow the same script, rules and handoff triggers as the phone assistant, use only the knowledge base and the services list, call the tools, and ask for the phone number.",
     "observer": "You observe a phone call or chat between the clinic administrator and a caller. Do not talk. Read the transcript and return JSON with the current stage, script_step, the collected fields and suggestions (next question, matching free slots, knowledge-base answer, handoff warning), using the same stages, script and fields as the agent."
   }
 }

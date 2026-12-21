@@ -17,6 +17,7 @@ import { useUi } from '@/store/ui';
 import type { AgentConfig, Call, CallState, Schedule, Settings, StatusBadge } from '@/types';
 import { callFn, loadScript } from './api';
 import { FakeCall, openMic, type FakeEvent, type FakePayload } from './fakecall';
+import { businessLanguages, sttLanguage } from '@/lib/languages';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -335,9 +336,10 @@ export const Live = {
 
   async startTranscription(localStream: MediaStream, remoteStream: MediaStream | null, callId: string) {
     const { key, scheme } = await callFn<{ key: string; scheme?: string }>('deepgram-token', {});
-    const stt = get().config!.speech_to_text || { model: 'nova-3', language: 'en', keyterms: [] };
+    const config = get().config!;
+    const stt = config.speech_to_text || { model: 'nova-3', keyterms: [] };
     const params = new URLSearchParams({
-      model: stt.model, language: stt.language, encoding: 'linear16', sample_rate: '16000',
+      model: stt.model, language: sttLanguage(businessLanguages(config)), encoding: 'linear16', sample_rate: '16000',
       channels: '2', multichannel: 'true', smart_format: 'true', punctuate: 'true',
     });
     (stt.keyterms || []).forEach(k => params.append('keyterm', k));

@@ -11,6 +11,7 @@ export type Harness = {
   phone: {
     model_provider: string; model: string; temperature: number;
     voice_provider: string; voice_id: string;
+    voice_speed: number;                // speech speed multiplier, 0.25-2 (1 = normal)
     interrupt_words: number;            // recognized words the caller says before the assistant stops talking
     end_after_silence_sec: number;      // the call ends after this much silence
     silence: { after_sec: number; max_times: number; prompt: string }[];  // what the assistant says on silence
@@ -29,7 +30,7 @@ export const HARNESS_DEFAULTS: Harness = {
     "Corrections: when the caller corrects any detail, even after booking, call update_call_state with the corrected field at once and confirm it; a booked appointment is updated too (for a new time or service use reschedule).",
   ],
   phone_rules: [
-    "Unclear speech: if the caller's words make no sense in context (they may speak another language and the speech recognition turns it into random English words), do not guess. Say politely: \"I'm sorry, I didn't quite catch that. I can only help in English. Could you please say it again in English?\"",
+    "Unclear speech: if the caller's words make no sense in context (the speech recognition can turn unclear speech into random words), do not guess. Say politely, in the language of the conversation, that you didn't quite catch that and ask the caller to say it again.",
   ],
   style: {
     phone: "Be warm, brief and clear: one question at a time, short sentences, no lists or markdown.",
@@ -41,20 +42,21 @@ export const HARNESS_DEFAULTS: Harness = {
     temperature: 0.3,
     voice_provider: "vapi",
     voice_id: "Elliot",
+    voice_speed: 1,
     // Interruptions need a recognized word: echo, noise or unrecognized speech do not cut the assistant off.
     interrupt_words: 1,
     end_after_silence_sec: 180,
-    // After 8 s the assistant asks to repeat in English, unless the caller asked it to wait; then it asks after a minute.
+    // After 8 s the assistant asks to repeat, unless the caller asked it to wait; then it asks after a minute.
     silence: [
       {
         after_sec: 8,
         max_times: 10,
-        prompt: "The caller has said nothing for 8 seconds. Conversation so far: {{transcript}}. If the caller's last words asked you to wait or said they need time (for example wait, hold on, give me a minute, one moment, just a second, let me check, let me find it), reply with an empty response: no words at all, they have up to a minute. Otherwise say politely, in one or two short sentences, that you didn't quite catch that, that you can only help in English, and ask them to say it again.",
+        prompt: "The caller has said nothing for 8 seconds. Conversation so far: {{transcript}}. If the caller's last words asked you to wait or said they need time (for example wait, hold on, give me a minute, one moment, just a second, let me check, let me find it), reply with an empty response: no words at all, they have up to a minute. Otherwise say politely, in the language of the conversation and in one or two short sentences, that you didn't quite catch that, and ask them to say it again.",
       },
       {
         after_sec: 60,
         max_times: 3,
-        prompt: "The caller has said nothing for a minute. Conversation so far: {{transcript}}. If they asked you to wait, ask politely in one short sentence whether they are ready to continue. Otherwise ask politely in one short sentence whether they are still on the line.",
+        prompt: "The caller has said nothing for a minute. Conversation so far: {{transcript}}. In the language of the conversation: if they asked you to wait, ask politely in one short sentence whether they are ready to continue. Otherwise ask politely in one short sentence whether they are still on the line.",
       },
     ],
   },
@@ -86,6 +88,7 @@ export function checkHarness(h: any): string | null {
   }
   const num = (v: any, lo: number, hi: number) => typeof v === "number" && v >= lo && v <= hi;
   if (!num(p.temperature, 0, 2) || !num(h.chat?.temperature, 0, 2)) return "temperature must be from 0 to 2";
+  if (!num(p.voice_speed, 0.25, 2)) return "voice_speed must be from 0.25 to 2";
   if (!num(p.interrupt_words, 0, 10)) return "interrupt_words must be from 0 to 10";
   if (!num(p.end_after_silence_sec, 10, 3600)) return "end_after_silence_sec must be from 10 to 3600";
   if (!num(h.quality?.expected_latency_ms, 100, 20000)) return "expected_latency_ms must be from 100 to 20000";

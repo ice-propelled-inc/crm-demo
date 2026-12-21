@@ -36,6 +36,24 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# Languages of the assistant (agent-config.json "languages"), as in supabase/functions/_shared/languages.ts.
+LANGUAGES = {"en": "English", "zh": "Mandarin Chinese", "fr": "French", "ru": "Russian"}
+
+
+def business_languages(config: dict) -> list[str]:
+    langs = list(dict.fromkeys(c for c in config.get("languages") or [] if c in LANGUAGES))
+    return langs or ["en"]
+
+
+def language_rule(langs: list[str]) -> str:
+    names = [LANGUAGES[c] for c in langs]
+    text = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    if len(langs) == 1:
+        return f"Languages: speak only {text}. If the caller uses another language, say politely in {text} that you can help only in {text}."
+    return (f"Languages: you speak {text}. Always reply in the language the caller uses, and change the language when the "
+            f"caller changes it. If the caller uses another language, say in English that you can help in {text}. The data "
+            "below is in English: translate it in your replies. Use the ids, dates (YYYY-MM-DD), times (HH:MM) and tool "
+            "arguments exactly as defined.")
 API = "https://api.vapi.ai"
 BUSINESSES = ROOT / "docs" / "crm-demo-local" / "businesses"
 NOW = '{{"now" | date: "%A, %B %d, %Y, %I:%M %p", "TZ"}}'
@@ -82,6 +100,7 @@ def build_prompt(config: dict, schedule: dict) -> str:
     lines = [
         intro,
         "Be warm, brief and clear: one question at a time, short sentences, no lists or markdown.",
+        language_rule(business_languages(config)),
         f"Current date and time: {now}.",
         CALLER_LINE,
         "",
@@ -93,7 +112,7 @@ def build_prompt(config: dict, schedule: dict) -> str:
         "- Report every answer as soon as the caller gives it: call update_call_state with that field (field ids below), "
         "even when the caller answers out of order. Do not keep a field for book_slot only.",
         "- Names: never guess or invent a name. If you did not hear it clearly or it is unusual, ask the caller to spell it letter by letter, then read it back. Store it exactly as spelled.",
-        "- Unclear speech: if the caller's words make no sense in context (they may speak another language and the speech recognition turns it into random English words), do not guess. Say politely: \"I'm sorry, I didn't quite catch that. I can only help in English. Could you please say it again in English?\"",
+        "- Unclear speech: if the caller's words make no sense in context (the speech recognition can turn unclear speech into random words), do not guess. Say politely, in the language of the conversation, that you didn't quite catch that and ask the caller to say it again.",
         "- Corrections: when the caller corrects any detail, even after booking, call update_call_state with the corrected field at once and confirm it; a booked appointment is updated too (for a new time or service use reschedule).",
         "",
         "## Handoff",
@@ -151,8 +170,8 @@ def build_prompt(config: dict, schedule: dict) -> str:
 
 
 # Interruptions need a recognized word, so echo from the speakers, noise or speech the recognizer cannot turn
-# into English words do not cut the assistant off. Silence hooks: after 8 s the assistant asks politely to repeat
-# in English, unless the caller asked it to wait ("give me a minute"); then it waits and asks after a minute.
+# into words do not cut the assistant off. Silence hooks: after 8 s the assistant asks politely to repeat,
+# unless the caller asked it to wait ("give me a minute"); then it waits and asks after a minute.
 # The call ends only after 3 minutes of silence. Same values in supabase/functions/_shared/prompt.ts (VOICE_PLAN).
 VOICE_PLAN = {
     "stopSpeakingPlan": {
@@ -170,7 +189,7 @@ VOICE_PLAN = {
             "do": [
                 {
                     "type": "say",
-                    "prompt": "The caller has said nothing for 8 seconds. Conversation so far: {{transcript}}. If the caller's last words asked you to wait or said they need time (for example wait, hold on, give me a minute, one moment, just a second, let me check, let me find it), reply with an empty response: no words at all, they have up to a minute. Otherwise say politely, in one or two short sentences, that you didn't quite catch that, that you can only help in English, and ask them to say it again."
+                    "prompt": "The caller has said nothing for 8 seconds. Conversation so far: {{transcript}}. If the caller's last words asked you to wait or said they need time (for example wait, hold on, give me a minute, one moment, just a second, let me check, let me find it), reply with an empty response: no words at all, they have up to a minute. Otherwise say politely, in the language of the conversation and in one or two short sentences, that you didn't quite catch that, and ask them to say it again."
                 }
             ]
         },
@@ -184,7 +203,7 @@ VOICE_PLAN = {
             "do": [
                 {
                     "type": "say",
-                    "prompt": "The caller has said nothing for a minute. Conversation so far: {{transcript}}. If they asked you to wait, ask politely in one short sentence whether they are ready to continue. Otherwise ask politely in one short sentence whether they are still on the line."
+                    "prompt": "The caller has said nothing for a minute. Conversation so far: {{transcript}}. In the language of the conversation: if they asked you to wait, ask politely in one short sentence whether they are ready to continue. Otherwise ask politely in one short sentence whether they are still on the line."
                 }
             ]
         }
@@ -211,6 +230,10 @@ def build_assistant(config: dict, schedule: dict, env: dict[str, str], business:
         }],
     })
     stt = config["speech_to_text"]
+    langs = business_languages(config)
+    voice = {"provider": env.get("VAPI_VOICE_PROVIDER", "vapi"), "voiceId": env.get("VAPI_VOICE_ID", "Elliot")}
+    if voice["provider"] == "vapi":  # version 2 speaks the language of each reply
+        voice |= {"version": "2", "language": "auto" if len(langs) > 1 else langs[0]}
     greet = next(s["say"] for s in config["script"] if s["step"] == "greet")
     info = config.get("clinic") or config["business"]
     prompt = build_prompt(config, schedule)
@@ -225,9 +248,9 @@ def build_assistant(config: dict, schedule: dict, env: dict[str, str], business:
             "messages": [{"role": "system", "content": prompt}],
             "tools": tools,
         },
-        "voice": {"provider": env.get("VAPI_VOICE_PROVIDER", "vapi"), "voiceId": env.get("VAPI_VOICE_ID", "Elliot")},
+        "voice": voice,
         "transcriber": {
-            "provider": stt["provider"], "model": stt["model"], "language": stt["language"], "keyterm": stt["keyterms"],
+            "provider": stt["provider"], "model": stt["model"], "language": "multi" if len(langs) > 1 else langs[0], "keyterm": stt["keyterms"],
         },
         "server": server,
         "serverMessages": ["transcript", "status-update", "tool-calls", "end-of-call-report"],

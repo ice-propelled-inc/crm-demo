@@ -1,9 +1,10 @@
 /* AI assistant data of one business: introduction, rules, script, funnel stages, intake fields, handoff, key terms.
    Saved with the business data (admin "data"): the prompt is rebuilt and pushed to Vapi. */
 import type { ReactNode } from 'react';
-import { ArrowDown, ArrowUp, BookText, Ear, ListOrdered, PhoneForwarded, Plus, ScrollText, ShieldCheck, Trash2, Workflow } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookText, Ear, Languages, ListOrdered, PhoneForwarded, Plus, ScrollText, ShieldCheck, Trash2, Workflow } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Button, Card, CardHeader, Field, Input, Select, Switch, Textarea } from '@/components/ui';
+import { businessLanguages, LANGUAGES } from '@/lib/languages';
 import { update, useDraft } from './dataTools';
 
 // Lines stay as typed (spaces at the end too); empty ones are dropped on save (finishDraft).
@@ -45,6 +46,7 @@ export function AgentEditor() {
   const { t } = useI18n();
   const { config: c } = useDraft();
   const prompts = c.prompts || { agent: '' };
+  const langs = businessLanguages(c);
   const h = c.handoff;
   const stepsKey = h.urgent_case_steps ? 'urgent_case_steps' : 'handoff_steps';
   const stages = c.funnel_stages.map(s => s.id);
@@ -164,10 +166,29 @@ export function AgentEditor() {
         </Field>
       </Section>
 
+      <Section icon={<Languages />} title={t('agent.languages')} sub={t('agent.languagesHelp')}>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {LANGUAGES.map(code => {
+            const on = langs.includes(code);
+            return (
+              <label key={code} className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 text-[13px]">
+                <span>{t(`agent.lang.${code}`)}</span>
+                {/* At least one language stays on. */}
+                <Switch checked={on} disabled={on && langs.length === 1} label={t(`agent.lang.${code}`)}
+                  onCheckedChange={v => update(x => {
+                    const cur = businessLanguages(x.config);
+                    x.config.languages = LANGUAGES.filter(l => (l === code ? v : cur.includes(l)));
+                  })} />
+              </label>
+            );
+          })}
+        </div>
+      </Section>
+
       <Section icon={<Ear />} title={t('agent.keyterms')} sub={t('agent.keytermsHelp')}>
         <Textarea rows={5} value={text(c.speech_to_text?.keyterms)} className="font-mono text-[12.5px]"
           onChange={e => update(x => {
-            const stt = x.config.speech_to_text || { provider: 'deepgram', model: 'nova-3', language: 'en', keyterms: [] };
+            const stt = x.config.speech_to_text || { provider: 'deepgram', model: 'nova-3', keyterms: [] };
             x.config.speech_to_text = { ...stt, keyterms: lines(e.target.value) };
           })} />
       </Section>

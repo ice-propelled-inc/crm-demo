@@ -146,7 +146,9 @@ export interface AgentConfig {
     admin_no_answer: { say: string; [k: string]: unknown };
     admin_busy_or_offline?: string; urgent_case_steps?: string[]; handoff_steps?: string[]; [k: string]: unknown;
   };
-  speech_to_text?: { provider?: string; model: string; language: string; keyterms: string[] };
+  speech_to_text?: { provider?: string; model: string; language?: string; keyterms: string[] };
+  /** Languages of the AI assistant (en, zh, fr, ru). Empty = English only. */
+  languages?: string[];
   prompts?: { agent: string; chat?: string; observer?: string };
   /** This business's changes to the shared agent harness. */
   harness?: Record<string, unknown>;
@@ -191,7 +193,7 @@ export interface Harness {
   phone_rules: string[];
   style: { phone: string; chat: string };
   phone: {
-    model_provider: string; model: string; temperature: number; voice_provider: string; voice_id: string;
+    model_provider: string; model: string; temperature: number; voice_provider: string; voice_id: string; voice_speed: number;
     interrupt_words: number; end_after_silence_sec: number; silence: SilenceReaction[];
   };
   chat: { model: string; temperature: number };

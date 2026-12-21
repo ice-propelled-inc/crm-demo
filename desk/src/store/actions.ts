@@ -412,7 +412,7 @@ export async function deleteBusiness(id: string) {
 export interface VoiceSettings {
   name?: string | null; updated_at?: string | null;
   model: { provider?: string | null; model?: string | null; temperature?: number | null };
-  voice: { provider?: string | null; voice_id?: string | null; model?: string | null };
+  voice: { provider?: string | null; voice_id?: string | null; speed?: number | null; model?: string | null };
   transcriber: { provider?: string | null; model?: string | null; language?: string | null };
   silence_timeout_sec?: number | null; max_duration_sec?: number | null; wait_sec?: number | null;
   stop_words?: number | null; recording?: boolean | null;

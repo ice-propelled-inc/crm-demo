@@ -67,6 +67,7 @@ const GROUPS: { icon: ReactNode; title: TKey; fields: FieldDef[] }[] = [
     { path: 'phone.temperature', kind: 'number', label: 'harness.temperature', step: 0.1 },
     { path: 'phone.voice_provider', kind: 'string', label: 'harness.voiceProvider' },
     { path: 'phone.voice_id', kind: 'string', label: 'harness.voiceId' },
+    { path: 'phone.voice_speed', kind: 'number', label: 'harness.voiceSpeed', hint: 'harness.voiceSpeedHelp', step: 0.05 },
   ] },
   { icon: <Cpu />, title: 'harness.g.chatModel', fields: [
     { path: 'chat.model', kind: 'string', label: 'harness.chatModel', hint: 'harness.chatModelHelp' },

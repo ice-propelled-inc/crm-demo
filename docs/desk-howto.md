@@ -188,6 +188,13 @@ uses only text.
 2. Change the script steps or the rules.
 3. Click **Prompt preview** to read the prompt before you save.
 
+### Languages
+
+1. Open **AI assistant → Script and rules → Languages**.
+2. Set the switch on for each language the AI assistant must speak: English, Mandarin Chinese, French, Russian.
+   One language always stays on.
+3. Save the data. The AI assistant replies in the language of the customer, on the phone and in the chat.
+
 ### Prompt rollback
 
 1. Open **{Business} data → History**.

@@ -36,7 +36,7 @@ function VoiceCard() {
   const rows: [string, string][] = v ? [
     [t('voice.model'), join(v.model.provider, v.model.model)],
     [t('voice.temperature'), join(v.model.temperature)],
-    [t('voice.voice'), join(v.voice.provider, v.voice.voice_id, v.voice.model)],
+    [t('voice.voice'), join(v.voice.provider, v.voice.voice_id, v.voice.model, v.voice.speed != null ? `×${v.voice.speed}` : null)],
     [t('voice.stt'), join(v.transcriber.provider, v.transcriber.model, v.transcriber.language)],
     [t('voice.silence'), sec(v.silence_timeout_sec)],
     [t('voice.maxDuration'), sec(v.max_duration_sec)],

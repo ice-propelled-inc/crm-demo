@@ -3,6 +3,7 @@
 // created when the business has none) after the administrator saves data on the desk.
 import { db, env, loadConfig, resourceField } from "./common.ts";
 import { type Harness, harnessFor, voicePlan } from "./harness.ts";
+import { businessLanguages, languageRule, sttLanguage, voiceLanguage } from "./languages.ts";
 
 const LIQUID_NOW = (tz: string) => `{{"now" | date: "%A, %B %d, %Y, %I:%M %p", "${tz}"}}`;
 // Vapi fills {{customer.number}} on phone calls only; a web call (fake caller page) has no caller ID.
@@ -22,6 +23,7 @@ export function agentPrompt(config: any, schedule: any, channel: "phone" | "chat
   const lines = [
     intro,
     harness.style[channel],
+    languageRule(businessLanguages(config), channel),
     `Current date and time: ${now}.`,
     channel === "phone" ? CALLER_LINE : "There is no caller ID in the chat: ask for the phone number.",
     "",
@@ -108,7 +110,7 @@ export async function voiceSettings(business: string): Promise<Record<string, un
     name: a.name ?? null,
     updated_at: a.updatedAt ?? null,
     model: { provider: a.model?.provider ?? null, model: a.model?.model ?? null, temperature: a.model?.temperature ?? null },
-    voice: { provider: a.voice?.provider ?? null, voice_id: a.voice?.voiceId ?? null, model: a.voice?.model ?? null },
+    voice: { provider: a.voice?.provider ?? null, voice_id: a.voice?.voiceId ?? null, speed: a.voice?.speed ?? null, model: a.voice?.model ?? null, language: a.voice?.language ?? null },
     transcriber: { provider: a.transcriber?.provider ?? null, model: a.transcriber?.model ?? null, language: a.transcriber?.language ?? null },
     silence_timeout_sec: a.silenceTimeoutSeconds ?? null,
     max_duration_sec: a.maxDurationSeconds ?? null,
@@ -136,6 +138,7 @@ function assistantBody(config: any, schedule: any, h: Harness, existing?: any) {
     });
   }
   const p = h.phone;
+  const langs = businessLanguages(config);
   const sameVoice = existing?.voice?.provider === p.voice_provider;
   return {
     name: `${c.name} demo`.slice(0, 40),
@@ -149,12 +152,16 @@ function assistantBody(config: any, schedule: any, h: Harness, existing?: any) {
       messages: [{ role: "system", content: agentPrompt(config, schedule, "phone", h) }],
       tools: [...llmTools(config, "phone"), ...transfer],
     },
-    voice: { ...(sameVoice ? existing.voice : {}), provider: p.voice_provider, voiceId: p.voice_id },
+    // A Vapi voice uses version 2: it speaks the language of each reply ("auto") or the one language set.
+    voice: {
+      ...(sameVoice ? existing.voice : {}), provider: p.voice_provider, voiceId: p.voice_id, speed: p.voice_speed,
+      ...(p.voice_provider === "vapi" ? { version: "2", language: voiceLanguage(langs) } : {}),
+    },
     transcriber: {
       ...(existing?.transcriber || {}),
       provider: stt.provider || existing?.transcriber?.provider || "deepgram",
       model: stt.model || existing?.transcriber?.model || "nova-3",
-      language: stt.language || existing?.transcriber?.language || "en",
+      language: sttLanguage(langs),
       keyterm: stt.keyterms || existing?.transcriber?.keyterm || [],
     },
   };
