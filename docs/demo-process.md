@@ -769,3 +769,23 @@ The tab shows only when `config.catalog` exists. The `data` action checks the na
   check compares words and Chinese has no spaces.
 - The greeting (the `greet` step of the script) stays in English. The caller can speak another language after it.
 - Code: `supabase/functions/_shared/languages.ts` (backend) and `desk/src/lib/languages.ts` (desk).
+
+### 10.28 Export and import of data files
+
+- The desk exports and imports three kinds of JSON files. People and other AI agents can read and change them.
+  - Business data (`crm-desk.business-data`): `business` (profile), `labels`, `knowledge_base`, `catalog`, `services`.
+  - AI settings (`crm-desk.ai-settings`): `operation_modes`, `script`, `funnel_stages`, `rules`, `handoff`,
+    `languages`, `speech_to_text`, `tools`, `prompts`, `harness` (the changes of this business to the shared
+    harness; `{}` means no changes).
+  - Shared harness (`crm-desk.shared-harness`): the changes to the harness defaults in code, for all businesses.
+- Each file has `format`, `format_version` (now 1), `business`, `exported_at`, `about` and `rules` (short
+  instructions for an agent that changes the file), and `data` with the sections.
+- Import makes a draft only. The person saves the draft. The save uses the same checks, version history and Vapi
+  update as a manual change (admin actions `data` and `harness`).
+- The import stops when the format is wrong, when `data` has a section that the file kind does not have, or when a
+  section has the wrong JSON type (list or object). Sections that are not in the file do not change. A file from
+  another business gives a warning, because the ids can be different.
+- Operational data is not in these files: the schedule (resources, business hours, slot rules), bookings, tasks,
+  booking fields and statuses, task types and statuses, operation mode, availability and notifications.
+  **Future plan:** export and import of the operational data.
+- Code: `desk/src/lib/transfer.ts` and `desk/src/views/transferTools.tsx`.

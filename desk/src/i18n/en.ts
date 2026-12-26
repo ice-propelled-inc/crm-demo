@@ -505,6 +505,18 @@ export const en = {
   'biz.deleteConfirm': 'Delete {name}: its data, settings, version history and Vapi assistant? This cannot be undone. Conversations and bookings stay in the database.',
   'biz.deleted': 'The business is deleted',
 
+  // Export and import of JSON data files
+  'transfer.export': 'Export',
+  'transfer.import': 'Import',
+  'transfer.business-data': 'business data',
+  'transfer.ai-settings': 'AI settings',
+  'transfer.shared-harness': 'shared harness',
+  'transfer.exportHelp': 'Download the {what} as a JSON file. Unsaved changes are in the file.',
+  'transfer.importHelp': 'Load the {what} from a JSON file. The desk shows it as unsaved changes: check them, then save.',
+  'transfer.imported': 'The {what} file is loaded as unsaved changes. Check them, then save.',
+  'transfer.bad': 'Cannot import the {what}: {reason}',
+  'transfer.otherBusiness': 'The file is from "{from}", not from "{to}". Make sure that the ids are correct before you save.',
+
   // Version history and prompt preview
   'hist.title': 'History',
   'hist.help': 'Every save keeps a version. Restoring saves that version again and updates the AI assistant.',

@@ -508,6 +508,16 @@ export const ru: Record<TKey, string> = {
   'biz.deleted': 'Бизнес удалён',
 
   // История версий и предпросмотр промпта
+  'transfer.export': 'Экспорт',
+  'transfer.import': 'Импорт',
+  'transfer.business-data': 'данные бизнеса',
+  'transfer.ai-settings': 'настройки ИИ',
+  'transfer.shared-harness': 'общий каркас',
+  'transfer.exportHelp': 'Скачать {what} в файл JSON. Несохранённые изменения тоже попадут в файл.',
+  'transfer.importHelp': 'Загрузить {what} из файла JSON. Деск покажет их как несохранённые изменения: проверьте и сохраните.',
+  'transfer.imported': 'Файл ({what}) загружен как несохранённые изменения. Проверьте и сохраните.',
+  'transfer.bad': 'Не удалось импортировать {what}: {reason}',
+  'transfer.otherBusiness': 'Файл от бизнеса «{from}», а не «{to}». Перед сохранением проверьте id.',
   'hist.title': 'История',
   'hist.help': 'Каждое сохранение хранит версию. Восстановление сохраняет эту версию заново и обновляет ИИ-ассистента.',
   'hist.empty': 'Сохранённых версий пока нет.',

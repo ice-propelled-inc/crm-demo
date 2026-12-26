@@ -14,6 +14,7 @@ import { DataSaveBar, HistoryButton, update, type Draft } from './dataTools';
 import { OpenQuestions } from './OpenQuestions';
 import { Catalog } from './Catalog';
 import { SearchInput } from './common';
+import { ConfigTransfer } from './transferTools';
 
 type Tab = 'profile' | 'resources' | 'services' | 'faq' | 'catalog';
 // Wording of this business on the desk and in the AI data (resource_field stays: the tools use it).
@@ -72,6 +73,7 @@ export function BusinessData() {
         actions={
           <>
             {!owner && <Badge tone="violet">{t('role.readOnly')}</Badge>}
+            <ConfigTransfer kind="business-data" canImport={owner} />
             {live && <HistoryButton business={business.id} />}
             {owner && <Button variant="ghost" onClick={() => setConfirmReset(true)}><RotateCcw />{t('data.reset')}</Button>}
             {platform && business.id !== 'dental' && <Button variant="ghost" onClick={() => setConfirm('archive')}><Archive />{t('biz.archive')}</Button>}

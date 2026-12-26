@@ -17,6 +17,7 @@ import { AgentEditor } from './AgentEditor';
 import { HarnessEditor } from './HarnessEditor';
 import { TranscriptExport } from './TranscriptExport';
 import { DataSaveBar, HistoryButton, PromptPreview } from './dataTools';
+import { ConfigTransfer } from './transferTools';
 
 type Tab = 'mode' | 'script' | 'harness' | 'transcripts';
 
@@ -109,12 +110,14 @@ export function Assistant() {
 
   return (
     <div className="grid grid-cols-1 gap-4">
-      <PageHead title={t('asst.title')} sub={t('asst.sub', { customer: lower(L('customer')) })} actions={!owner ? <Badge tone="violet">{t('role.readOnly')}</Badge> : tab === 'script' && mode === 'live' && (
+      <PageHead title={t('asst.title')} sub={t('asst.sub', { customer: lower(L('customer')) })} actions={tab === 'script' && (
         <>
-          <HistoryButton business={business.id} />
-          <Button variant="ghost" onClick={() => setPreview(true)}><Eye />{t('preview.title')}</Button>
+          {!owner && <Badge tone="violet">{t('role.readOnly')}</Badge>}
+          <ConfigTransfer kind="ai-settings" canImport={owner} />
+          {owner && mode === 'live' && <HistoryButton business={business.id} />}
+          {owner && mode === 'live' && <Button variant="ghost" onClick={() => setPreview(true)}><Eye />{t('preview.title')}</Button>}
         </>
-      )} />
+      ) || (!owner && <Badge tone="violet">{t('role.readOnly')}</Badge>)} />
 
       <Segmented<Tab> value={tab} onChange={setTab} className="max-w-full overflow-x-auto" options={[
         { value: 'mode', label: t('asst.tab.mode'), icon: <Sparkles /> },

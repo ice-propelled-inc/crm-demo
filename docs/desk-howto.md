@@ -195,6 +195,33 @@ uses only text.
    One language always stays on.
 3. Save the data. The AI assistant replies in the language of the customer, on the phone and in the chat.
 
+### Export and import of data files
+
+You can save three kinds of data as JSON files. A person or another AI agent can read and change the file. Then you
+import it again.
+
+| File | Where | Contents |
+|---|---|---|
+| {Business} data | **{Business} data** | Profile, labels, knowledge base, catalog, services |
+| AI settings | **AI assistant → Script and rules**, or **Agent harness** for one business | Operation modes, script, funnel stages, rules, handoff, languages, speech to text, tools, prompts, business harness |
+| Shared harness | **AI assistant → Agent harness → Shared** (platform administrator, Live only) | Changes to the default harness for all businesses |
+
+To export:
+
+1. Open the page.
+2. Click **Export**. The desk downloads the file. Unsaved changes are in the file.
+
+To import:
+
+1. Open the page.
+2. Click **Import** and select the file. Only the owner (or the platform administrator for the shared harness) sees
+   this button.
+3. Read the changes. The desk shows them as unsaved changes.
+4. Click **Save**, or click **Discard** to stop. The save makes a version in the history, the same as a manual change.
+
+The import stops with an error if the file is of a different kind, or if it has a section that the file kind does not
+have. A section that is not in the file stays as it is. The schedule, bookings and tasks are not in these files.
+
 ### Prompt rollback
 
 1. Open **{Business} data → History**.

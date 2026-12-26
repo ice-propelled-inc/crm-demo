@@ -13,6 +13,8 @@ import { usePhoneOpen } from '@/hooks';
 import { Badge, Button, Card, CardHeader, Empty, Field, Input, Segmented, Switch, Textarea } from '@/components/ui';
 import type { Harness, SilenceReaction } from '@/types';
 import { HistoryButton, PromptPreview, update, useDraft } from './dataTools';
+import { ConfigTransfer, TransferButtons } from './transferTools';
+import { exportHarness } from '@/lib/transfer';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -182,6 +184,9 @@ export function HarnessEditor() {
         )}
         <div className="ml-auto flex gap-2">
           <Button variant="ghost" onClick={() => setPreview(true)}><Eye />{t('preview.title')}</Button>
+          {scope === 'shared'
+            ? <TransferButtons kind="shared-harness" onExport={() => exportHarness(cleanHarness(shared))} onImport={f => setDraft(f.data)} />
+            : <ConfigTransfer kind="ai-settings" canImport={owner} />}
           {scope === 'shared' && <HistoryButton business="*" onRestored={load} />}
         </div>
       </div>
