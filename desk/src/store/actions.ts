@@ -1,4 +1,5 @@
 /* High-level desk actions: business and mode switching, settings, statuses, takeover, chat, business data. */
+import { shortError } from '@/lib/errors';
 import { toast } from 'sonner';
 import { create } from 'zustand';
 import { CFG, demoEnabled, isLiveConfigured } from '@/config';
@@ -498,8 +499,11 @@ function tidyHarness(h: Partial<Harness>): string | null {
 /** The result of a save: the data is in the database, but Vapi can refuse the settings ("failed: ..."). */
 function vapiToast(ok: string, vapi: string | Record<string, string>) {
   const list = typeof vapi === 'string' ? [['', vapi]] : Object.entries(vapi || {});
-  const failed = list.filter(([, v]) => v.startsWith('failed')).map(([k, v]) => (k ? `${k}: ` : '') + v.replace(/^failed:\s*/, ''));
-  if (failed.length) toast.error(t('data.vapiFailed'), { description: failed.join('; '), duration: 30_000 });
+  const failed = list.filter(([, v]) => v.startsWith('failed')).map(([k, v]) => (k ? `${k}: ` : '') + shortError(v));
+  if (failed.length) {
+    console.error('Vapi:', vapi); // the full answer
+    toast.error(t('data.vapiFailed'), { description: failed.join('; '), duration: 30_000 });
+  }
   else toast.success(ok);
 }
 

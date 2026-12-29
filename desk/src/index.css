@@ -264,6 +264,9 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.6; }
   border: 1px solid var(--line); border-radius: 16px; color: var(--fg); box-shadow: var(--shadow-pop);
 }
 [data-sonner-toast].vm-toast [data-description] { color: var(--muted); }
+/* A long text scrolls inside the toast, so the close button always stays on the screen. */
+[data-sonner-toast].vm-toast [data-content] { min-width: 0; max-height: min(40vh, 220px); overflow-y: auto; overflow-wrap: anywhere; touch-action: pan-y; }
+[data-sonner-toast].vm-toast [data-close-button]::after { content: ''; position: absolute; inset: -12px; } /* a finger-size target */
 [data-sonner-toast].vm-toast [data-icon] {
   width: 30px; height: 30px; margin: 0 4px 0 0; border-radius: 10px; display: grid; place-items: center;
   background: color-mix(in oklab, var(--peach) 18%, transparent); color: var(--peach);
