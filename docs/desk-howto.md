@@ -143,7 +143,7 @@ You can also change the mode in the top bar: click the mode chip (for example **
 Only the owner can change the mode. Other users see the menu, but its items are disabled.
 
 The **Voice** card on the same page shows the voice settings in Vapi: model, voice, speech to text and the timeouts.
-You cannot change them on the desk. To change them, run `scripts/deploy_vapi_assistant.py` for the business.
+The card is read-only. To change the model, the voice and the pauses, open **AI assistant → Agent harness**.
 
 When the AI sends a conversation to a person (handoff), only an **Available** administrator gets it live.
 If the administrator is **Busy** or **Offline**, the system creates a callback task.
@@ -195,6 +195,17 @@ uses only text.
    One language always stays on.
 3. Save the data. The AI assistant replies in the language of the customer, on the phone and in the chat.
 
+### Model, voice and conversation pace of one business
+
+1. Open **AI assistant → Agent harness → Only for {Business}**.
+2. Turn on **own** for the setting. The settings are the model and the temperature (phone and chat), the voice, the speech
+   style and the conversation pace.
+3. Change the value. Change the provider and the model together. Change the provider and the voice together.
+4. Click **Save data**.
+
+A setting without an own value uses the default value from **Shared by all businesses**. An own list of silence reactions
+replaces the full default list. The general rules are the same for all businesses.
+
 ### Export and import of data files
 
 You can save three kinds of data as JSON files. A person or another AI agent can read and change the file. Then you
@@ -245,8 +256,8 @@ The system keeps the 10 newest versions.
 
 A new summary replaces the old summary of the same conversation.
 
-The expected reply delay is in **AI assistant → Agent harness** (default: 1500 ms). Only a platform administrator
-can change it.
+The expected reply delay is in **AI assistant → Agent harness** (default: 1500 ms). The owner can set a value for
+the business. Only a platform administrator can change the default value.
 
 ### Transcript export
 

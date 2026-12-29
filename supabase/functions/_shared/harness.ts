@@ -1,7 +1,8 @@
 // deno-lint-ignore-file no-explicit-any
-// Agent harness: the parts of the prompt and of the phone assistant shared by all businesses (general rules,
-// speech style, interruptions and silence, model and voice). Edited on the desk: the agent_harness row "default"
-// over the defaults below, then business_data.config.harness of one business over that.
+// Agent harness: the parts of the prompt and of the phone assistant that are not business data. The general rules are
+// the same for all businesses. The speech style, conversation pace, model and voice are default values: a business can
+// set its own. Edited on the desk: the agent_harness row "default" over the defaults below, then
+// business_data.config.harness of one business over that (without the general rules).
 import { db } from "./common.ts";
 
 export type Harness = {
@@ -11,7 +12,9 @@ export type Harness = {
   phone: {
     model_provider: string; model: string; temperature: number;
     voice_provider: string; voice_id: string;
+    voice_model: string;                // empty = the provider's default (ElevenLabs: ELEVENLABS_MODEL)
     voice_speed: number;                // speech speed multiplier, 0.25-2 (1 = normal)
+    wait_sec: number;                   // the pause before the assistant replies
     interrupt_words: number;            // recognized words the caller says before the assistant stops talking
     end_after_silence_sec: number;      // the call ends after this much silence
     silence: { after_sec: number; max_times: number; prompt: string }[];  // what the assistant says on silence
@@ -19,6 +22,9 @@ export type Harness = {
   chat: { model: string; temperature: number };  // model: empty = the LLM_MODEL secret
   quality: { expected_latency_ms: number };      // quality scoring: the expected AI reply delay on calls
 };
+
+// The ElevenLabs model when none is set: it speaks all the languages of the assistants. Vapi's own default is English only.
+export const ELEVENLABS_MODEL = "eleven_flash_v2_5";
 
 export const HARNESS_DEFAULTS: Harness = {
   rules: [
@@ -42,7 +48,9 @@ export const HARNESS_DEFAULTS: Harness = {
     temperature: 0.3,
     voice_provider: "vapi",
     voice_id: "Elliot",
+    voice_model: "",
     voice_speed: 1,
+    wait_sec: 0.4,  // the default of Vapi
     // Interruptions need a recognized word: echo, noise or unrecognized speech do not cut the assistant off.
     interrupt_words: 1,
     end_after_silence_sec: 180,
@@ -88,7 +96,10 @@ export function checkHarness(h: any): string | null {
   }
   const num = (v: any, lo: number, hi: number) => typeof v === "number" && v >= lo && v <= hi;
   if (!num(p.temperature, 0, 2) || !num(h.chat?.temperature, 0, 2)) return "temperature must be from 0 to 2";
+  if (typeof p.voice_model !== "string") return "voice_model must be text";
   if (!num(p.voice_speed, 0.25, 2)) return "voice_speed must be from 0.25 to 2";
+  if (p.voice_provider === "11labs" && !num(p.voice_speed, 0.7, 1.2)) return "voice_speed must be from 0.7 to 1.2 for ElevenLabs";
+  if (!num(p.wait_sec, 0, 5)) return "wait_sec must be from 0 to 5";
   if (!num(p.interrupt_words, 0, 10)) return "interrupt_words must be from 0 to 10";
   if (!num(p.end_after_silence_sec, 10, 3600)) return "end_after_silence_sec must be from 10 to 3600";
   if (!num(h.quality?.expected_latency_ms, 100, 20000)) return "expected_latency_ms must be from 100 to 20000";
@@ -112,10 +123,11 @@ export async function sharedHarness(): Promise<any> {
   return shared.harness;
 }
 
-// The harness one business runs with.
+// The harness one business runs with. The general rules always come from the shared harness.
 export async function harnessFor(config: any, sharedOverride?: any): Promise<Harness> {
   const base = mergeHarness(HARNESS_DEFAULTS, sharedOverride ?? await sharedHarness());
-  return mergeHarness(base, config?.harness || {});
+  const { rules: _rules, phone_rules: _phoneRules, ...own } = config?.harness || {};
+  return mergeHarness(base, own);
 }
 
 // Vapi voice settings from the harness.

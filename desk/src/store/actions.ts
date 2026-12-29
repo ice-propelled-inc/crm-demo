@@ -311,7 +311,11 @@ function finishDraft(d: { config: AgentConfig; schedule: Schedule }): string | n
   }
   if (c.speech_to_text) c.speech_to_text.keyterms = clean(c.speech_to_text.keyterms);
   for (const k of ['urgent_case_steps', 'handoff_steps'] as const) if (Array.isArray(c.handoff[k])) c.handoff[k] = clean(c.handoff[k]);
-  for (const k of ['rules', 'phone_rules']) if (Array.isArray(c.harness?.[k])) c.harness![k] = clean(c.harness![k] as string[]);
+  // The general rules are only in the shared harness.
+  if (c.harness) {
+    for (const k of ['rules', 'phone_rules']) delete c.harness[k];
+    if (!Object.keys(c.harness).length) delete c.harness;
+  }
   for (const [day, v] of Object.entries(s.clinic_hours)) if (!v || !v[0] || !v[1]) delete s.clinic_hours[day];
   // Keep the generic key names of the non-dental sets in step with the dental ones the desk edits.
   if (c.business) c.business = c.clinic;

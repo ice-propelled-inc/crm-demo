@@ -2,7 +2,7 @@
 // Agent prompt built from the business data and the agent harness, and the push to Vapi (the assistant is
 // created when the business has none) after the administrator saves data on the desk.
 import { db, env, loadConfig, resourceField } from "./common.ts";
-import { type Harness, harnessFor, voicePlan } from "./harness.ts";
+import { ELEVENLABS_MODEL, type Harness, harnessFor, voicePlan } from "./harness.ts";
 import { businessLanguages, languageRule, sttLanguage, voiceLanguage } from "./languages.ts";
 
 const LIQUID_NOW = (tz: string) => `{{"now" | date: "%A, %B %d, %Y, %I:%M %p", "${tz}"}}`;
@@ -140,10 +140,12 @@ function assistantBody(config: any, schedule: any, h: Harness, existing?: any) {
   const p = h.phone;
   const langs = businessLanguages(config);
   const sameVoice = existing?.voice?.provider === p.voice_provider;
+  const voiceModel = p.voice_model || (p.voice_provider === "11labs" ? ELEVENLABS_MODEL : "");
   return {
     name: `${c.name} demo`.slice(0, 40),
     ...(greet ? { firstMessage: greet } : {}),
     ...voicePlan(h),
+    startSpeakingPlan: { ...(existing?.startSpeakingPlan || {}), waitSeconds: p.wait_sec },
     model: {
       ...(existing?.model || {}),
       provider: p.model_provider,
@@ -155,6 +157,7 @@ function assistantBody(config: any, schedule: any, h: Harness, existing?: any) {
     // A Vapi voice uses version 2: it speaks the language of each reply ("auto") or the one language set.
     voice: {
       ...(sameVoice ? existing.voice : {}), provider: p.voice_provider, voiceId: p.voice_id, speed: p.voice_speed,
+      ...(voiceModel && p.voice_provider !== "vapi" ? { model: voiceModel } : {}),
       ...(p.voice_provider === "vapi" ? { version: "2", language: voiceLanguage(langs) } : {}),
     },
     transcriber: {

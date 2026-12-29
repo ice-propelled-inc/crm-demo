@@ -1,9 +1,10 @@
-/* Agent harness: shared by all businesses (agent_harness), with changes for one business (config.harness).
+/* Agent harness: the settings of one business (config.harness) over the default values and the general rules shared by
+   all businesses (agent_harness).
    Live only: the defaults live in the backend code (supabase/functions/_shared/harness.ts). */
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorText } from '@/lib/query';
-import { Cpu, Eye, MessageSquareText, Mic, Plus, RotateCcw, Save, ShieldCheck, Timer, Trash2 } from 'lucide-react';
+import { Cpu, Eye, MessageSquareText, MessagesSquare, Mic, Plus, RotateCcw, Save, ShieldCheck, Timer, Trash2 } from 'lucide-react';
 import { useApp } from '@/store/app';
 import { loadHarness, saveHarness } from '@/store/actions';
 import { useI18n, type TKey } from '@/i18n';
@@ -47,33 +48,41 @@ function delPath(o: Obj, path: string) {
 }
 
 type Kind = 'lines' | 'text' | 'string' | 'number' | 'silence';
-interface FieldDef { path: string; kind: Kind; label: TKey; hint?: TKey; step?: number }
-const GROUPS: { icon: ReactNode; title: TKey; fields: FieldDef[] }[] = [
-  { icon: <ShieldCheck />, title: 'harness.g.rules', fields: [
-    { path: 'rules', kind: 'lines', label: 'harness.rules', hint: 'agent.oneLine' },
-    { path: 'phone_rules', kind: 'lines', label: 'harness.phoneRules', hint: 'agent.oneLine' },
+interface FieldDef { path: string; kind: Kind; label: TKey; hint?: TKey; ownHint?: TKey; step?: number }
+interface Group { icon: ReactNode; title: TKey; fields: FieldDef[] }
+
+// The general rules are the same for all businesses.
+const RULES: Group = { icon: <ShieldCheck />, title: 'harness.g.rules', fields: [
+  { path: 'rules', kind: 'lines', label: 'harness.rules', hint: 'agent.oneLine' },
+  { path: 'phone_rules', kind: 'lines', label: 'harness.phoneRules', hint: 'agent.oneLine' },
+] };
+// The settings of one business. The shared harness keeps their default values.
+const SETTINGS: Group[] = [
+  { icon: <Cpu />, title: 'harness.g.phoneModel', fields: [
+    { path: 'phone.model_provider', kind: 'string', label: 'harness.modelProvider', hint: 'harness.modelProviderHelp' },
+    { path: 'phone.model', kind: 'string', label: 'harness.model' },
+    { path: 'phone.temperature', kind: 'number', label: 'harness.temperature', hint: 'harness.temperatureHelp', step: 0.1 },
+  ] },
+  { icon: <MessagesSquare />, title: 'harness.g.chatModel', fields: [
+    { path: 'chat.model', kind: 'string', label: 'harness.chatModel', hint: 'harness.chatModelHelp' },
+    { path: 'chat.temperature', kind: 'number', label: 'harness.temperature', hint: 'harness.temperatureHelp', step: 0.1 },
+  ] },
+  { icon: <Mic />, title: 'harness.g.voice', fields: [
+    { path: 'phone.voice_provider', kind: 'string', label: 'harness.voiceProvider', hint: 'harness.voiceProviderHelp' },
+    { path: 'phone.voice_id', kind: 'string', label: 'harness.voiceId' },
+    { path: 'phone.voice_model', kind: 'string', label: 'harness.voiceModel', hint: 'harness.voiceModelHelp' },
+    { path: 'phone.voice_speed', kind: 'number', label: 'harness.voiceSpeed', hint: 'harness.voiceSpeedHelp', step: 0.05 },
   ] },
   { icon: <MessageSquareText />, title: 'harness.g.style', fields: [
     { path: 'style.phone', kind: 'text', label: 'harness.stylePhone' },
     { path: 'style.chat', kind: 'text', label: 'harness.styleChat' },
   ] },
-  { icon: <Timer />, title: 'harness.g.voice', fields: [
+  { icon: <Timer />, title: 'harness.g.pace', fields: [
+    { path: 'phone.wait_sec', kind: 'number', label: 'harness.wait', hint: 'harness.waitHelp', step: 0.1 },
     { path: 'phone.interrupt_words', kind: 'number', label: 'harness.interrupt', hint: 'harness.interruptHelp' },
+    { path: 'phone.silence', kind: 'silence', label: 'harness.silence', hint: 'harness.silenceHelp', ownHint: 'harness.silenceOwn' },
     { path: 'phone.end_after_silence_sec', kind: 'number', label: 'harness.endSilence' },
-    { path: 'phone.silence', kind: 'silence', label: 'harness.silence', hint: 'harness.silenceHelp' },
     { path: 'quality.expected_latency_ms', kind: 'number', label: 'harness.expectedLatency', hint: 'harness.expectedLatencyHelp' },
-  ] },
-  { icon: <Mic />, title: 'harness.g.phoneModel', fields: [
-    { path: 'phone.model_provider', kind: 'string', label: 'harness.modelProvider' },
-    { path: 'phone.model', kind: 'string', label: 'harness.model' },
-    { path: 'phone.temperature', kind: 'number', label: 'harness.temperature', step: 0.1 },
-    { path: 'phone.voice_provider', kind: 'string', label: 'harness.voiceProvider' },
-    { path: 'phone.voice_id', kind: 'string', label: 'harness.voiceId' },
-    { path: 'phone.voice_speed', kind: 'number', label: 'harness.voiceSpeed', hint: 'harness.voiceSpeedHelp', step: 0.05 },
-  ] },
-  { icon: <Cpu />, title: 'harness.g.chatModel', fields: [
-    { path: 'chat.model', kind: 'string', label: 'harness.chatModel', hint: 'harness.chatModelHelp' },
-    { path: 'chat.temperature', kind: 'number', label: 'harness.temperature', step: 0.1 },
   ] },
 ];
 
@@ -129,7 +138,7 @@ export function HarnessEditor() {
   const platform = usePlatformAdmin();
   const owner = useRole() === 'owner';
   // The shared harness is for platform administrators; an owner changes only their business.
-  const [chosen, setScope] = useState<'shared' | 'business'>('shared');
+  const [chosen, setScope] = useState<'shared' | 'business'>('business');
   const scope = platform ? chosen : 'business';
   const q = useQuery({
     queryKey: ['harness', business.id],
@@ -180,7 +189,7 @@ export function HarnessEditor() {
       <div className="flex flex-wrap items-center gap-2">
         {platform && (
           <Segmented<'shared' | 'business'> value={scope} onChange={setScope}
-            options={[{ value: 'shared', label: t('harness.shared') }, { value: 'business', label: t('harness.business', { name: bizName }) }]} />
+            options={[{ value: 'business', label: t('harness.business', { name: bizName }) }, { value: 'shared', label: t('harness.shared') }]} />
         )}
         <div className="ml-auto flex gap-2">
           <Button variant="ghost" onClick={() => setPreview(true)}><Eye />{t('preview.title')}</Button>
@@ -193,8 +202,15 @@ export function HarnessEditor() {
       <p className="text-[13px] leading-relaxed text-muted">{scope === 'shared' ? t('harness.sharedHelp') : t('harness.businessHelp')}</p>
 
       <fieldset disabled={!owner} className="m-0 grid grid-cols-1 min-w-0 gap-4 border-0 p-0">
-      {GROUPS.map(g => (
-        <Card key={g.title}>
+      {(scope === 'shared' ? [RULES, ...SETTINGS] : SETTINGS).map(g => (
+        <Fragment key={g.title}>
+        {scope === 'shared' && g === SETTINGS[0] && (
+          <div className="mt-2">
+            <h2 className="text-[15px] font-semibold text-fg">{t('harness.defaults')}</h2>
+            <p className="mt-1 text-[13px] leading-relaxed text-muted">{t('harness.defaultsHelp')}</p>
+          </div>
+        )}
+        <Card>
           <CardHeader icon={g.icon} title={t(g.title)} />
           <div className="grid grid-cols-1 gap-4 border-t border-line p-4">
             {g.fields.map(f => {
@@ -213,7 +229,7 @@ export function HarnessEditor() {
               }
               const mine = getPath(own, f.path) !== undefined;
               return (
-                <Field key={f.path} hint={f.hint && t(f.hint)} label={
+                <Field key={f.path} hint={[f.hint, f.ownHint].filter(k => k !== undefined).map(k => t(k)).join(' ') || undefined} label={
                   <span className="flex items-center gap-2">{t(f.label)}
                     <span className="ml-auto flex items-center gap-1.5 text-[11px] font-normal">
                       <Switch checked={mine} label={t('harness.own')}
@@ -230,6 +246,7 @@ export function HarnessEditor() {
             })}
           </div>
         </Card>
+        </Fragment>
       ))}
       </fieldset>
 

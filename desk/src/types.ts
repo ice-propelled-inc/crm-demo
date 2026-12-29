@@ -185,7 +185,7 @@ export interface BusinessEntry {
   mascot?: string | null; app_icon?: string | null;
 }
 
-/* ---------- agent harness (shared by all businesses; supabase/functions/_shared/harness.ts) ---------- */
+/* ---------- agent harness (shared rules, default values that a business can replace; supabase/functions/_shared/harness.ts) ---------- */
 
 export interface SilenceReaction { after_sec: number; max_times: number; prompt: string }
 export interface Harness {
@@ -193,8 +193,8 @@ export interface Harness {
   phone_rules: string[];
   style: { phone: string; chat: string };
   phone: {
-    model_provider: string; model: string; temperature: number; voice_provider: string; voice_id: string; voice_speed: number;
-    interrupt_words: number; end_after_silence_sec: number; silence: SilenceReaction[];
+    model_provider: string; model: string; temperature: number; voice_provider: string; voice_id: string; voice_model: string; voice_speed: number;
+    wait_sec: number; interrupt_words: number; end_after_silence_sec: number; silence: SilenceReaction[];
   };
   chat: { model: string; temperature: number };
   quality: { expected_latency_ms: number };

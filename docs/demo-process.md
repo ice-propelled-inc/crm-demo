@@ -380,11 +380,17 @@ When the administrator saves a change, an Edge Function makes the prompts again.
 tools and the speech-to-text settings to Vapi through the Vapi API. The Deepgram stream in UC2 uses the same
 speech-to-text settings. Thus the transcripts have the same quality in all use-cases.
 
-The agent harness is the part of the prompts and of the phone assistant that all businesses share. It contains the general
-rules, the speech style for the phone and the chat, the interruption and silence behavior, the model, the voice and the
-temperature. The `agent_harness` table (row `default`) keeps the harness. This row goes over the defaults in
-`supabase/functions/_shared/harness.ts`. A business can replace each part of the harness in `config.harness`. When the
-administrator saves the shared harness, the system sends all businesses to Vapi again.
+The agent harness has two parts:
+
+- **General rules.** All businesses share them. A business cannot replace them.
+- **Settings with default values:** the model and the temperature (phone and chat), the voice, the speech style, the pause
+  before a reply, the interruption and silence behavior, and the expected reply delay. A business can replace each one
+  in `config.harness`. An own list of silence reactions replaces the full default list.
+
+The `agent_harness` table (row `default`) keeps the general rules and the default values. This row goes over the defaults
+in `supabase/functions/_shared/harness.ts`. When the administrator saves the shared harness, the system sends all
+businesses to Vapi again. If the voice provider is ElevenLabs (`11labs`) and there is no voice model, the system uses
+`eleven_flash_v2_5`, because the default model of Vapi speaks only English.
 
 ### 10.5 Self-hosting on a VPS (not GitHub Pages and Supabase)
 
@@ -444,8 +450,8 @@ In Live mode, you can change all data of a business on the desk. The `admin` Edg
 |---|---|---|
 | Profile, hours, staff, services, knowledge base, wording | Business data | `business_data.config`, `.schedule` |
 | Introduction, business rules, script, funnel stages, intake fields, handoff, key terms | AI assistant → Script and rules | `business_data.config` |
-| Agent harness, shared | AI assistant → Agent harness → Shared | `agent_harness` |
-| Agent harness, only this business | AI assistant → Agent harness → Only for … | `business_data.config.harness` |
+| Agent harness: general rules and default values | AI assistant → Agent harness → Shared | `agent_harness` |
+| Agent harness: settings of this business | AI assistant → Agent harness → Only for … | `business_data.config.harness` |
 | New business, archive, remove | Business switcher → Add business, and Business data | `businesses` |
 
 - Each save makes the prompts again and changes the Vapi assistant. If a business has no assistant, the system creates one.
@@ -585,7 +591,8 @@ result in the table `quality_scores`. A new scoring of a conversation replaces t
 | Unanswered questions, abuse, hacking attempts, requests for a person | One LLM request (`LLM_MODEL`) for each conversation, with quotes | Model cost |
 | Reply delay (calls) | Vapi `turnLatencies` (ms): average, standard deviation, p90, maximum, replies slower than expected | None |
 
-The expected reply delay is in the shared harness: Agent harness → `quality.expected_latency_ms` (default 1500 ms).
+The expected reply delay is in the agent harness: `quality.expected_latency_ms` (default 1500 ms). A business can have its
+own value.
 The table shows for each call the difference from the expected value (Δ expected) and from the average of the shown
 calls (Δ average). The summary shows the pooled average and standard deviation of all measured replies.
 

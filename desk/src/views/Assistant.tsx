@@ -24,7 +24,7 @@ type Tab = 'mode' | 'script' | 'harness' | 'transcripts';
 const MODES: OperationMode[] = ['copilot', 'overflow', 'autonomous'];
 const EVENTS = ['booked', 'rescheduled', 'cancelled', 'reminder'] as const;
 
-/** Read-only: the voice settings in Vapi. They change only with the Vapi deploy script. */
+/** Read-only: the voice settings in Vapi. They change in the agent harness. */
 function VoiceCard() {
   const { t, fmt } = useI18n();
   const mode = useApp(s => s.mode);
