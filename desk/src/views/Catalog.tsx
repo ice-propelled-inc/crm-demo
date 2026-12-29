@@ -81,7 +81,7 @@ function ItemEditor({ index, onClose }: { index: number; onClose: () => void }) 
           <Field label={t('catalog.birth')}><Input type="date" value={item.birth_date || ''} onChange={e => set(x => { x.birth_date = e.target.value; })} /></Field>
           <Field label={t('catalog.price')}><Input type="number" min={0} value={item.price ?? ''} onChange={e => set(x => { x.price = e.target.value === '' ? undefined : Number(e.target.value); })} /></Field>
         </div>
-        <Field label={t('catalog.status')}>
+        <Field group label={t('catalog.status')}>
           <Segmented<CatalogStatus> value={item.status} onChange={v => set(x => { x.status = v; })}
             className="flex w-full [&>button]:flex-1 [&>button]:justify-center"
             options={CATALOG_STATUSES.map(s => ({ value: s, label: t(`catalog.status.${s}`) }))} />

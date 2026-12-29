@@ -121,10 +121,10 @@ export function AgentEditor() {
           <div key={i} className="flex flex-wrap items-center gap-2">
             <Input value={f.id} placeholder="id" onChange={e => update(x => { x.config.appointment_fields[i].id = e.target.value.trim(); })} className="h-8 w-40 font-mono text-[12.5px]" />
             <Input value={f.label} placeholder={t('agent.label')} onChange={e => update(x => { x.config.appointment_fields[i].label = e.target.value; })} className="h-8 w-56" />
-            <label className="flex items-center gap-1.5 text-xs text-muted">
+            <div className="flex items-center gap-1.5 text-xs text-muted">
               <Switch checked={Boolean(f.required)} label={t('agent.required')} onCheckedChange={v => update(x => { x.config.appointment_fields[i].required = v; })} />
               {t('agent.required')}
-            </label>
+            </div>
             <Input value={f.note || ''} placeholder={t('agent.note')} onChange={e => update(x => { x.config.appointment_fields[i].note = e.target.value || undefined; })} className="h-8 min-w-48 flex-1" />
             <RowTools onUp={() => update(x => move(x.config.appointment_fields, i, -1))} onDown={() => update(x => move(x.config.appointment_fields, i, 1))}
               onRemove={() => update(x => { x.config.appointment_fields.splice(i, 1); })} />
@@ -141,10 +141,10 @@ export function AgentEditor() {
           <div key={i} className="flex flex-wrap items-center gap-2">
             <Input value={tr.id} placeholder="id" onChange={e => update(x => { x.config.handoff.triggers[i].id = e.target.value.trim(); })} className="h-8 w-44 font-mono text-[12.5px]" />
             <Input value={tr.description} placeholder={t('agent.when')} onChange={e => update(x => { x.config.handoff.triggers[i].description = e.target.value; })} className="h-8 min-w-48 flex-1" />
-            <label className="flex items-center gap-1.5 text-xs text-muted">
+            <div className="flex items-center gap-1.5 text-xs text-muted">
               <Switch checked={Boolean(tr.urgent)} label={t('asst.urgent')} onCheckedChange={v => update(x => { x.config.handoff.triggers[i].urgent = v || undefined; })} />
               {t('asst.urgent')}
-            </label>
+            </div>
             <RowTools onUp={() => update(x => move(x.config.handoff.triggers, i, -1))} onDown={() => update(x => move(x.config.handoff.triggers, i, 1))}
               onRemove={() => update(x => { x.config.handoff.triggers.splice(i, 1); })} />
           </div>
@@ -171,7 +171,7 @@ export function AgentEditor() {
           {LANGUAGES.map(code => {
             const on = langs.includes(code);
             return (
-              <label key={code} className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 text-[13px]">
+              <div key={code} className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 text-[13px]">
                 <span>{t(`agent.lang.${code}`)}</span>
                 {/* At least one language stays on. */}
                 <Switch checked={on} disabled={on && langs.length === 1} label={t(`agent.lang.${code}`)}
@@ -179,7 +179,7 @@ export function AgentEditor() {
                     const cur = businessLanguages(x.config);
                     x.config.languages = LANGUAGES.filter(l => (l === code ? v : cur.includes(l)));
                   })} />
-              </label>
+              </div>
             );
           })}
         </div>

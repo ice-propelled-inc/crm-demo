@@ -266,11 +266,11 @@ export function BusinessData() {
                               onClick={() => { update(x => { x.config.knowledge_base.faq.splice(i, 1); }); setFaqOpen(null); }}><Trash2 /></Button>
                           </div>
                           <Textarea value={f.a} placeholder={t('data.a')} rows={3} onChange={e => update(x => { x.config.knowledge_base.faq[i].a = e.target.value; })} className="bg-surface text-[12.5px]" />
-                          <label className="flex items-center gap-2 text-[12.5px] text-fg-2">
+                          <div className="flex items-center gap-2 text-[12.5px] text-fg-2">
                             <Switch checked={Boolean(f.quick)} label={t('data.faq.quick')}
                               onCheckedChange={v => update(x => { if (v) x.config.knowledge_base.faq[i].quick = true; else delete x.config.knowledge_base.faq[i].quick; })} />
                             {t('data.faq.quick')}
-                          </label>
+                          </div>
                         </div>
                       </div>
                     </div>

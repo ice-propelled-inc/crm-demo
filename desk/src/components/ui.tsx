@@ -183,16 +183,20 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   );
 });
 
-export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
+/** A click on the text of a <label> goes to its first control. `group`: the field has a switch, a button or several
+    controls, so it is not a <label> and only the controls react to a click. Give these controls an aria-label. */
+export function Field({ label, hint, children, className, group }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string; group?: boolean }) {
+  const Tag = group ? 'div' : 'label';
   return (
-    <label className={cn('grid grid-cols-1 gap-1.5', className)}>
+    <Tag className={cn('grid grid-cols-1 gap-1.5', className)}>
       <span className="text-xs font-medium text-muted">{label}</span>
       {children}
       {hint && <span className="text-xs text-muted">{hint}</span>}
-    </label>
+    </Tag>
   );
 }
 
+/** Do not put it in a <label>: only the switch itself reacts to a click. */
 export function Switch({ checked, onCheckedChange, disabled, label }: { checked: boolean; onCheckedChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
   return (
     <SwitchPrimitive.Root

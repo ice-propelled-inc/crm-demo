@@ -88,14 +88,15 @@ const SETTINGS: Group[] = [
 
 function Value({ f, value, disabled, onChange }: { f: FieldDef; value: unknown; disabled?: boolean; onChange: (v: unknown) => void }) {
   const { t } = useI18n();
+  const name = t(f.label);
   if (f.kind === 'lines') {
     const v = (value as string[] | undefined) || [];
-    return <Textarea rows={Math.min(10, Math.max(3, v.length + 1))} value={v.join('\n')} disabled={disabled} className="text-[12.5px]"
+    return <Textarea aria-label={name} rows={Math.min(10, Math.max(3, v.length + 1))} value={v.join('\n')} disabled={disabled} className="text-[12.5px]"
       onChange={e => onChange(e.target.value.split('\n'))} />;
   }
-  if (f.kind === 'text') return <Textarea rows={2} value={String(value ?? '')} disabled={disabled} className="text-[12.5px]" onChange={e => onChange(e.target.value)} />;
+  if (f.kind === 'text') return <Textarea aria-label={name} rows={2} value={String(value ?? '')} disabled={disabled} className="text-[12.5px]" onChange={e => onChange(e.target.value)} />;
   if (f.kind === 'number') {
-    return <Input type="number" step={f.step || 1} value={value === undefined ? '' : String(value)} disabled={disabled} className="h-8 w-32"
+    return <Input aria-label={name} type="number" step={f.step || 1} value={value === undefined ? '' : String(value)} disabled={disabled} className="h-8 w-32"
       onChange={e => onChange(e.target.value === '' ? 0 : Number(e.target.value))} />;
   }
   if (f.kind === 'silence') {
@@ -107,20 +108,20 @@ function Value({ f, value, disabled, onChange }: { f: FieldDef; value: unknown; 
           <div key={i} className="grid grid-cols-1 gap-2 rounded-xl border border-line bg-surface-2 p-3">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               {t('harness.after')}
-              <Input type="number" min={1} value={s.after_sec} disabled={disabled} className="h-8 w-20" onChange={e => set(l => { l[i].after_sec = Number(e.target.value); })} />
+              <Input aria-label={`${t('harness.after')}, ${t('harness.sec')}`} type="number" min={1} value={s.after_sec} disabled={disabled} className="h-8 w-20" onChange={e => set(l => { l[i].after_sec = Number(e.target.value); })} />
               {t('harness.sec')} · {t('harness.maxTimes')}
-              <Input type="number" min={1} value={s.max_times} disabled={disabled} className="h-8 w-20" onChange={e => set(l => { l[i].max_times = Number(e.target.value); })} />
+              <Input aria-label={t('harness.maxTimes')} type="number" min={1} value={s.max_times} disabled={disabled} className="h-8 w-20" onChange={e => set(l => { l[i].max_times = Number(e.target.value); })} />
               {!disabled && <Button variant="ghost" size="icon-sm" className="ml-auto text-rose-600" aria-label={t('data.remove')} title={t('data.remove')}
                 onClick={() => set(l => { l.splice(i, 1); })}><Trash2 /></Button>}
             </div>
-            <Textarea rows={3} value={s.prompt} disabled={disabled} className="bg-surface text-[12.5px]" onChange={e => set(l => { l[i].prompt = e.target.value; })} />
+            <Textarea aria-label={name} rows={3} value={s.prompt} disabled={disabled} className="bg-surface text-[12.5px]" onChange={e => set(l => { l[i].prompt = e.target.value; })} />
           </div>
         ))}
         {!disabled && <Button size="sm" variant="ghost" className="justify-self-start" onClick={() => set(l => { l.push({ after_sec: 15, max_times: 3, prompt: '' }); })}><Plus />{t('data.add')}</Button>}
       </div>
     );
   }
-  return <Input value={String(value ?? '')} disabled={disabled} className="h-8" onChange={e => onChange(e.target.value)} />;
+  return <Input aria-label={name} value={String(value ?? '')} disabled={disabled} className="h-8" onChange={e => onChange(e.target.value)} />;
 }
 
 // Lists edited one item per line: trimmed, empty lines dropped before saving.
@@ -217,7 +218,7 @@ export function HarnessEditor() {
               if (scope === 'shared') {
                 const changed = getPath(shared, f.path) !== undefined;
                 return (
-                  <Field key={f.path} label={
+                  <Field group key={f.path} label={
                     <span className="flex items-center gap-2">{t(f.label)}
                       {changed && <button type="button" className="inline-flex items-center gap-1 text-[11px] font-normal text-teal-700 hover:underline dark:text-teal-300"
                         onClick={() => editShared(f.path, undefined)}><RotateCcw className="size-3" />{t('harness.toDefault')}</button>}
@@ -229,10 +230,10 @@ export function HarnessEditor() {
               }
               const mine = getPath(own, f.path) !== undefined;
               return (
-                <Field key={f.path} hint={[f.hint, f.ownHint].filter(k => k !== undefined).map(k => t(k)).join(' ') || undefined} label={
+                <Field group key={f.path} hint={[f.hint, f.ownHint].filter(k => k !== undefined).map(k => t(k)).join(' ') || undefined} label={
                   <span className="flex items-center gap-2">{t(f.label)}
                     <span className="ml-auto flex items-center gap-1.5 text-[11px] font-normal">
-                      <Switch checked={mine} label={t('harness.own')}
+                      <Switch checked={mine} label={`${t(f.label)}: ${t('harness.own')}`}
                         onCheckedChange={on => editOwn(f.path, on ? structuredClone(getPath(sharedFull, f.path)) : undefined)} />
                       {mine ? <Badge tone="violet">{t('harness.own')}</Badge> : t('harness.fromShared')}
                     </span>

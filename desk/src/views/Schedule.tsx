@@ -185,10 +185,10 @@ export function ScheduleView() {
       sub={t('sched.sub', { resource: lower(L('resource')), tz: config.clinic.timezone })}
       actions={
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-[12.5px] text-fg-2">
+          <div className="flex items-center gap-2 text-[12.5px] text-fg-2">
             <Switch checked={autoOpen} onCheckedChange={setAutoOpen} label={t('settings.autoOpenBooking')} />
             {t('settings.autoOpenBooking')}
-          </label>
+          </div>
           <div className="flex w-full items-center gap-1.5 sm:w-auto">
             <Button size="icon-sm" onClick={() => setDay(d => addDays(d, -1))} aria-label={t('sched.prev')}><ChevronLeft /></Button>
             <div className="min-w-0 flex-1 text-center sm:min-w-[12.5rem] sm:flex-none text-[13.5px] font-semibold text-fg first-letter:uppercase">{fmt.date(day)}</div>
