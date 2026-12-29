@@ -200,8 +200,12 @@ uses only text.
 1. Open **AI assistant → Agent harness → Only for {Business}**.
 2. Turn on **own** for the setting. The settings are the model and the temperature (phone and chat), the voice, the speech
    style and the conversation pace.
-3. Change the value. Change the provider and the model together. Change the provider and the voice together.
+3. Change the value. For the phone model, select the provider and then the model. If the name is not in the list, select
+   **Other** and type it. A new provider clears the model. The phone voice operates in the same way: a new voice provider
+   clears the voice and the voice model.
 4. Click **Save data**.
+5. Read the message. A red message means that the data is saved, but Vapi refused the settings. The phone assistant
+   still works with the old settings. Correct the value and save again.
 
 A setting without an own value uses the default value from **Shared by all businesses**. An own list of silence reactions
 replaces the full default list. The general rules are the same for all businesses.

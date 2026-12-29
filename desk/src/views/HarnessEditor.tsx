@@ -11,11 +11,12 @@ import { useI18n, type TKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { usePlatformAdmin, useRole } from '@/hooks';
 import { usePhoneOpen } from '@/hooks';
-import { Badge, Button, Card, CardHeader, Empty, Field, Input, Segmented, Switch, Textarea } from '@/components/ui';
+import { Badge, Button, Card, CardHeader, Empty, Field, Input, Segmented, Select, Switch, Textarea } from '@/components/ui';
 import type { Harness, SilenceReaction } from '@/types';
 import { HistoryButton, PromptPreview, update, useDraft } from './dataTools';
 import { ConfigTransfer, TransferButtons } from './transferTools';
 import { exportHarness } from '@/lib/transfer';
+import { PHONE_MODELS, VOICE_MODELS, VOICES } from '@/lib/models';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -47,9 +48,20 @@ function delPath(o: Obj, path: string) {
   for (let i = parents.length - 1; i > 0; i--) if (!Object.keys(parents[i]).length) delete parents[i - 1][keys[i - 1]];
 }
 
-type Kind = 'lines' | 'text' | 'string' | 'number' | 'silence';
-interface FieldDef { path: string; kind: Kind; label: TKey; hint?: TKey; ownHint?: TKey; step?: number }
+type Kind = 'lines' | 'text' | 'string' | 'number' | 'silence' | 'choice';
+/** choice: names = the known names; with `by` (the path of the provider field) they are a list for each provider. empty = the text for no value,
+    optional = no value is allowed. */
+interface FieldDef {
+  path: string; kind: Kind; label: TKey; hint?: TKey; ownHint?: TKey; step?: number;
+  names?: Record<string, string[]>; by?: string; empty?: TKey; optional?: boolean;
+}
 interface Group { icon: ReactNode; title: TKey; fields: FieldDef[] }
+
+// The fields that belong to a provider: another provider clears them.
+const BELONGS: Record<string, string[]> = {
+  'phone.model_provider': ['phone.model'],
+  'phone.voice_provider': ['phone.voice_id', 'phone.voice_model'],
+};
 
 // The general rules are the same for all businesses.
 const RULES: Group = { icon: <ShieldCheck />, title: 'harness.g.rules', fields: [
@@ -59,8 +71,8 @@ const RULES: Group = { icon: <ShieldCheck />, title: 'harness.g.rules', fields: 
 // The settings of one business. The shared harness keeps their default values.
 const SETTINGS: Group[] = [
   { icon: <Cpu />, title: 'harness.g.phoneModel', fields: [
-    { path: 'phone.model_provider', kind: 'string', label: 'harness.modelProvider', hint: 'harness.modelProviderHelp' },
-    { path: 'phone.model', kind: 'string', label: 'harness.model' },
+    { path: 'phone.model_provider', kind: 'choice', names: PHONE_MODELS, label: 'harness.modelProvider', hint: 'harness.modelProviderHelp' },
+    { path: 'phone.model', kind: 'choice', names: PHONE_MODELS, by: 'phone.model_provider', empty: 'harness.choose', label: 'harness.model' },
     { path: 'phone.temperature', kind: 'number', label: 'harness.temperature', hint: 'harness.temperatureHelp', step: 0.1 },
   ] },
   { icon: <MessagesSquare />, title: 'harness.g.chatModel', fields: [
@@ -68,9 +80,9 @@ const SETTINGS: Group[] = [
     { path: 'chat.temperature', kind: 'number', label: 'harness.temperature', hint: 'harness.temperatureHelp', step: 0.1 },
   ] },
   { icon: <Mic />, title: 'harness.g.voice', fields: [
-    { path: 'phone.voice_provider', kind: 'string', label: 'harness.voiceProvider', hint: 'harness.voiceProviderHelp' },
-    { path: 'phone.voice_id', kind: 'string', label: 'harness.voiceId' },
-    { path: 'phone.voice_model', kind: 'string', label: 'harness.voiceModel', hint: 'harness.voiceModelHelp' },
+    { path: 'phone.voice_provider', kind: 'choice', names: VOICES, label: 'harness.voiceProvider', hint: 'harness.voiceProviderHelp' },
+    { path: 'phone.voice_id', kind: 'choice', names: VOICES, by: 'phone.voice_provider', empty: 'harness.chooseVoice', label: 'harness.voiceId', hint: 'harness.voiceIdHelp' },
+    { path: 'phone.voice_model', kind: 'choice', names: VOICE_MODELS, by: 'phone.voice_provider', empty: 'harness.voiceModelDefault', optional: true, label: 'harness.voiceModel', hint: 'harness.voiceModelHelp' },
     { path: 'phone.voice_speed', kind: 'number', label: 'harness.voiceSpeed', hint: 'harness.voiceSpeedHelp', step: 0.05 },
   ] },
   { icon: <MessageSquareText />, title: 'harness.g.style', fields: [
@@ -86,13 +98,45 @@ const SETTINGS: Group[] = [
   ] },
 ];
 
-function Value({ f, value, disabled, onChange }: { f: FieldDef; value: unknown; disabled?: boolean; onChange: (v: unknown) => void }) {
+const OTHER = '\u0000other';
+
+/** A list of known names, with "Other" to type any other name. */
+function Choice({ name, value, options, empty, optional, disabled, onChange }: {
+  name: string; value: string; options: string[]; empty?: string; optional?: boolean; disabled?: boolean; onChange: (v: string) => void;
+}) {
+  const { t } = useI18n();
+  const [typing, setTyping] = useState(false);
+  const known = options.includes(value);
+  const other = !options.length || (value !== '' && !known) || typing;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.length > 0 && (
+        <Select aria-label={name} value={other ? OTHER : value} disabled={disabled} className="h-8 min-w-52 flex-1"
+          onChange={e => { const v = e.target.value; setTyping(v === OTHER); onChange(v === OTHER ? '' : v); }}>
+          {(optional || (!value && !other)) && <option value="">{empty}</option>}
+          {options.map(o => <option key={o} value={o}>{o}</option>)}
+          <option value={OTHER}>{t('harness.other')}</option>
+        </Select>
+      )}
+      {other && <Input aria-label={name} value={value} disabled={disabled} placeholder={t('harness.typeName')} className="h-8 min-w-52 flex-1"
+        onChange={e => { setTyping(true); onChange(e.target.value); }} />}
+    </div>
+  );
+}
+
+function Value({ f, value, provider, disabled, onChange }: { f: FieldDef; value: unknown; provider?: string; disabled?: boolean; onChange: (v: unknown) => void }) {
   const { t } = useI18n();
   const name = t(f.label);
   if (f.kind === 'lines') {
     const v = (value as string[] | undefined) || [];
     return <Textarea aria-label={name} rows={Math.min(10, Math.max(3, v.length + 1))} value={v.join('\n')} disabled={disabled} className="text-[12.5px]"
       onChange={e => onChange(e.target.value.split('\n'))} />;
+  }
+  if (f.kind === 'choice') {
+    const names = f.names || {};
+    // A new provider starts a new list (key).
+    return <Choice key={provider} name={name} value={String(value ?? '')} options={f.by ? names[(provider || '').trim()] || [] : Object.keys(names)}
+      empty={f.empty && t(f.empty)} optional={f.optional} disabled={disabled} onChange={onChange} />;
   }
   if (f.kind === 'text') return <Textarea aria-label={name} rows={2} value={String(value ?? '')} disabled={disabled} className="text-[12.5px]" onChange={e => onChange(e.target.value)} />;
   if (f.kind === 'number') {
@@ -172,14 +216,21 @@ export function HarnessEditor() {
   const own = (config.harness || {}) as Obj;
   const bizName = (lang === 'ru' && business.label_ru) || config.clinic.name;
 
+  // undefined = back to the value of the level below. Another provider clears the fields that belong to it.
+  const change = (h: Obj, base: unknown, path: string, v: unknown | undefined) => {
+    const before = getPath(mergeHarness(base, h), path);
+    if (v === undefined) delPath(h, path); else setPath(h, path, v);
+    if (!BELONGS[path] || getPath(mergeHarness(base, h), path) === before) return;
+    for (const p of BELONGS[path]) { if (v === undefined) delPath(h, p); else setPath(h, p, ''); }
+  };
   const editShared = (path: string, v: unknown | undefined) => {
     const d = structuredClone(shared);
-    if (v === undefined) delPath(d, path); else setPath(d, path, v);
+    change(d, loaded.defaults, path, v);
     setDraft(d);
   };
   const editOwn = (path: string, v: unknown | undefined) => update(x => {
     const h = structuredClone((x.config.harness || {}) as Obj);
-    if (v === undefined) delPath(h, path); else setPath(h, path, v);
+    change(h, sharedFull, path, v);
     if (Object.keys(h).length) x.config.harness = h; else delete x.config.harness;
   });
 
@@ -224,7 +275,7 @@ export function HarnessEditor() {
                         onClick={() => editShared(f.path, undefined)}><RotateCcw className="size-3" />{t('harness.toDefault')}</button>}
                     </span>
                   } hint={f.hint && t(f.hint)}>
-                    <Value f={f} value={getPath(sharedFull, f.path)} onChange={v => editShared(f.path, v)} />
+                    <Value f={f} value={getPath(sharedFull, f.path)} provider={f.by && getPath(sharedFull, f.by) as string} onChange={v => editShared(f.path, v)} />
                   </Field>
                 );
               }
@@ -240,7 +291,7 @@ export function HarnessEditor() {
                   </span>
                 }>
                   <div className={cn(!mine && 'opacity-60')}>
-                    <Value f={f} value={mine ? getPath(own, f.path) : getPath(sharedFull, f.path)} disabled={!mine} onChange={v => editOwn(f.path, v)} />
+                    <Value f={f} value={mine ? getPath(own, f.path) : getPath(sharedFull, f.path)} provider={f.by && getPath(mergeHarness(sharedFull, own), f.by) as string} disabled={!mine} onChange={v => editOwn(f.path, v)} />
                   </div>
                 </Field>
               );

@@ -270,6 +270,8 @@ input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.6; }
 }
 [data-sonner-toast].vm-toast[data-type="success"] [data-icon] { background: color-mix(in oklab, var(--mint) 18%, transparent); color: var(--mint); }
 [data-sonner-toast].vm-toast[data-type="error"] [data-icon] { background: color-mix(in oklab, var(--coral) 18%, transparent); color: var(--coral); }
+[data-sonner-toaster] [data-sonner-toast].vm-toast[data-type="error"] { border-color: var(--coral); }
+[data-sonner-toast].vm-toast[data-type="error"] [data-title] { color: var(--coral); }
 [data-sonner-toast].vm-toast[data-type="warning"] [data-icon] { background: color-mix(in oklab, #fbbf24 18%, transparent); color: #fbbf24; }
 @keyframes vm-toast-in { from { filter: blur(6px); } to { filter: none; } }
 [data-sonner-toast].vm-toast[data-mounted="true"] { animation: vm-toast-in 0.4s var(--ease-out-expo); }

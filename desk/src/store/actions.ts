@@ -315,6 +315,10 @@ function finishDraft(d: { config: AgentConfig; schedule: Schedule }): string | n
   if (c.harness) {
     for (const k of ['rules', 'phone_rules']) delete c.harness[k];
     if (!Object.keys(c.harness).length) delete c.harness;
+    else {
+      const err = tidyHarness(c.harness);
+      if (err) return err;
+    }
   }
   for (const [day, v] of Object.entries(s.clinic_hours)) if (!v || !v[0] || !v[1]) delete s.clinic_hours[day];
   // Keep the generic key names of the non-dental sets in step with the dental ones the desk edits.
@@ -332,7 +336,7 @@ export async function saveBusinessData(draft: { config: AgentConfig; schedule: S
     try {
       const out = await callFn<{ vapi: string }>('admin', { action: 'data', business: Live.biz(), config: d.config, schedule: d.schedule,
         resolve_questions: get().faqResolved });
-      toast.success(t('data.saved', { vapi: out.vapi }));
+      vapiToast(t('data.saved', { vapi: out.vapi }), out.vapi);
     } catch (e) { toast.error(t('data.cannotSave', { e: (e as Error).message })); return false; }
   } else {
     toast.success(t('data.savedDemo'));
@@ -382,7 +386,7 @@ export async function createBusiness(form: {
 }) {
   try {
     const out = await callFn<{ id: string; vapi: string }>('admin', { action: 'business-create', ...form });
-    toast.success(t('biz.created', { vapi: out.vapi }));
+    vapiToast(t('biz.created', { vapi: out.vapi }), out.vapi);
     await loadBusinessList();
     await openBusiness(out.id);
     return true;
@@ -479,15 +483,35 @@ export async function setAuthToggle(key: AuthToggle, value: boolean) {
 
 /* ---------- Versions, prompt preview, shared harness (Live) ---------- */
 
+/** Remove the spaces around the provider, model and voice names. Gives an error text when the phone model or the voice is empty. */
+function tidyHarness(h: Partial<Harness>): string | null {
+  for (const part of [h.phone, h.chat] as (Record<string, unknown> | undefined)[]) {
+    for (const [k, v] of Object.entries(part || {})) if (typeof v === 'string') part![k] = v.trim();
+  }
+  if (h.phone?.model_provider === '') return t('harness.err.provider');
+  if (h.phone?.model === '') return t('harness.err.model');
+  if (h.phone?.voice_provider === '') return t('harness.err.voiceProvider');
+  if (h.phone?.voice_id === '') return t('harness.err.voice');
+  return null;
+}
+
+/** The result of a save: the data is in the database, but Vapi can refuse the settings ("failed: ..."). */
+function vapiToast(ok: string, vapi: string | Record<string, string>) {
+  const list = typeof vapi === 'string' ? [['', vapi]] : Object.entries(vapi || {});
+  const failed = list.filter(([, v]) => v.startsWith('failed')).map(([k, v]) => (k ? `${k}: ` : '') + v.replace(/^failed:\s*/, ''));
+  if (failed.length) toast.error(t('data.vapiFailed'), { description: failed.join('; '), duration: 30_000 });
+  else toast.success(ok);
+}
+
 /** business "*" = the shared harness. */
 export const loadHistory = (business: string) =>
   callFn<{ versions: HistoryVersion[] }>('admin', { action: 'history', business }).then(r => r.versions);
 
 export async function restoreVersion(business: string, id: number) {
   try {
-    await callFn('admin', { action: 'restore', business, id });
+    const out = await callFn<{ vapi: string | Record<string, string> }>('admin', { action: 'restore', business, id });
     if (business !== '*') await reloadData();
-    toast.success(t('hist.restored', { id }));
+    vapiToast(t('hist.restored', { id }), out.vapi);
     return true;
   } catch (e) { toast.error((e as Error).message); return false; }
 }
@@ -504,11 +528,11 @@ export const loadHarness = () =>
   callFn<{ defaults: Harness; shared: Partial<Harness> }>('admin', { action: 'harness-get', business: Live.biz() });
 
 export async function saveHarness(harness: Partial<Harness>) {
+  const err = tidyHarness(harness);
+  if (err) { toast.error(err); return false; }
   try {
     const out = await callFn<{ vapi: Record<string, string> }>('admin', { action: 'harness', harness });
-    const failed = Object.entries(out.vapi).filter(([, v]) => v.startsWith('failed'));
-    if (failed.length) toast.warning(t('harness.savedFailed', { list: failed.map(([k, v]) => `${k}: ${v}`).join('; ') }));
-    else toast.success(t('harness.saved', { n: Object.keys(out.vapi).length }));
+    vapiToast(t('harness.saved', { n: Object.keys(out.vapi).length }), out.vapi);
     return true;
   } catch (e) { toast.error((e as Error).message); return false; }
 }
@@ -517,7 +541,7 @@ export async function resetBusinessData() {
   if (get().mode === 'live') {
     try {
       const out = await callFn<{ vapi: string }>('admin', { action: 'reset-data', business: Live.biz() });
-      toast.success(t('data.resetDone', { vapi: out.vapi }));
+      vapiToast(t('data.resetDone', { vapi: out.vapi }), out.vapi);
     } catch (e) { toast.error(t('data.cannotReset', { e: (e as Error).message })); return false; }
   } else {
     toast.success(t('data.resetDoneDemo'));
